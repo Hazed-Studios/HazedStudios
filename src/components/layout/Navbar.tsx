@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useCartStore } from '../../context/store';
-import { Search } from 'lucide-react';
+import { Search, ShoppingBag } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
 interface NavbarProps {
@@ -67,8 +67,13 @@ const Navbar: React.FC<NavbarProps> = ({ onOpenCart, onOpenSearch }) => {
           <button className="nav-search" onClick={onOpenSearch} aria-label="Search Products">
             <Search size={18} />
           </button>
-          <button className="nav-cart-btn" onClick={onOpenCart} aria-label="View Cart">
-            Cart ({itemCount})
+          <button className="nav-cart-btn" onClick={onOpenCart} aria-label={`View cart, ${itemCount} items`}>
+            {/* Desktop shows the word, mobile shows a bag icon so the logo has room to sit centred */}
+            <span className="nav-cart-label">Cart ({itemCount})</span>
+            <span className="nav-cart-icon" aria-hidden="true">
+              <ShoppingBag size={20} strokeWidth={1.6} />
+              {itemCount > 0 && <span className="nav-cart-badge">{itemCount}</span>}
+            </span>
           </button>
         </div>
       </div>

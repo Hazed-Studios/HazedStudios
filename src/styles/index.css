@@ -528,6 +528,59 @@ nav {
     color: var(--bg);
 }
 
+.nav-cart-icon {
+    display: none;
+}
+
+/* Mobile: equal side columns so the logo is truly centred, and the cart
+   becomes a bag icon with a count badge instead of the wide "CART (0)" box. */
+@media (max-width: 768px) {
+    .nav-inner {
+        grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    }
+
+    .nav-logo-container {
+        padding: 0 12px;
+    }
+
+    .nav-r {
+        gap: 8px;
+    }
+
+    .nav-cart-btn,
+    .nav-cart-btn:hover {
+        border: none;
+        padding: 4px;
+        background: none;
+        color: var(--mu);
+    }
+
+    .nav-cart-label {
+        display: none;
+    }
+
+    .nav-cart-icon {
+        display: inline-flex;
+        position: relative;
+    }
+
+    .nav-cart-badge {
+        position: absolute;
+        top: -6px;
+        right: -8px;
+        min-width: 16px;
+        height: 16px;
+        padding: 0 4px;
+        border-radius: 8px;
+        background: var(--mu);
+        color: var(--bg);
+        font-size: 10px;
+        letter-spacing: 0;
+        line-height: 16px;
+        text-align: center;
+    }
+}
+
 /* SEARCH OVERLAY */
 .search-ov {
     position: fixed;
@@ -654,8 +707,12 @@ nav {
     overflow: hidden;
     background: linear-gradient(160deg, var(--bll) 0%, var(--crl) 50%, var(--bg) 100%);
     background-size: 110%;
-    /* portrait photo on a wide screen: keep the faces in frame */
-    background-position: center 20%;
+    /* Portrait photo on a wide screen. At 110% width the image is ~1.65x the
+       viewport width tall, and the top of the front model's hair sits at ~21.7%
+       of its height (≈0.358 × width). Pin that point ~125px into the hero so
+       the heads start just under the logo instead of the crop drifting by
+       screen size. Mobile overrides this in the max-width:768px blocks. */
+    background-position: center calc(125px - 35.8vw);
     background-repeat: no-repeat;
 }
 
