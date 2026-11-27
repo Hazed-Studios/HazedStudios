@@ -37,7 +37,8 @@ const Home: React.FC<HomeProps> = () => {
     <div className="home-wrapper">
       {!imgLoaded && <PageLoader />}
       <section className="hero" style={{ backgroundImage: `url('${heroImageUrl}')`, opacity: imgLoaded ? 1 : 0, transition: 'opacity 0.8s ease' }}>
-        <div className="hero-content" style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', zIndex: 10 }}>
+        {/* Button sits in the lower part of the photo so it never covers the models' faces */}
+        <div className="hero-content" style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'flex-end', paddingBottom: 'clamp(48px, 12vh, 140px)', zIndex: 10 }}>
           <button
             className="hero-btn"
             onClick={() => navigate('/shop')}
