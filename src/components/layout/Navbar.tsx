@@ -68,8 +68,6 @@ const Navbar: React.FC<NavbarProps> = ({ onOpenCart, onOpenSearch }) => {
             <Search size={18} />
           </button>
           <button className="nav-cart-btn" onClick={onOpenCart} aria-label={`View cart, ${itemCount} items`}>
-            {/* Desktop shows the word, mobile shows a bag icon so the logo has room to sit centred */}
-            <span className="nav-cart-label">Cart ({itemCount})</span>
             <span className="nav-cart-icon" aria-hidden="true">
               <ShoppingBag size={20} strokeWidth={1.6} />
               {itemCount > 0 && <span className="nav-cart-badge">{itemCount}</span>}

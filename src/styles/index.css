@@ -511,73 +511,48 @@ nav {
 }
 
 .nav-cart-btn {
-    white-space: nowrap;
-    font-size: 12px;
-    letter-spacing: .2em;
-    color: var(--mu);
-    text-transform: uppercase;
-    cursor: pointer;
-    border: 1px solid var(--bd);
-    padding: 9px 18px;
-    transition: all .3s;
     background: none;
+    border: none;
+    color: var(--mu);
+    cursor: pointer;
+    padding: 4px;
+    transition: color .3s;
 }
 
 .nav-cart-btn:hover {
+    color: var(--cr);
+}
+
+/* Bag icon with a count badge (replaces the old "CART (0)" text box). */
+.nav-cart-icon {
+    display: inline-flex;
+    position: relative;
+}
+
+.nav-cart-badge {
+    position: absolute;
+    top: -6px;
+    right: -8px;
+    min-width: 16px;
+    height: 16px;
+    padding: 0 4px;
+    border-radius: 8px;
     background: var(--mu);
     color: var(--bg);
+    font-size: 10px;
+    letter-spacing: 0;
+    line-height: 16px;
+    text-align: center;
 }
 
-.nav-cart-icon {
-    display: none;
-}
-
-/* Mobile: equal side columns so the logo is truly centred, and the cart
-   becomes a bag icon with a count badge instead of the wide "CART (0)" box. */
+/* Mobile: equal side columns so the logo is truly centred. */
 @media (max-width: 768px) {
     .nav-inner {
         grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
     }
 
-    .nav-logo-container {
-        padding: 0 12px;
-    }
-
     .nav-r {
         gap: 8px;
-    }
-
-    .nav-cart-btn,
-    .nav-cart-btn:hover {
-        border: none;
-        padding: 4px;
-        background: none;
-        color: var(--mu);
-    }
-
-    .nav-cart-label {
-        display: none;
-    }
-
-    .nav-cart-icon {
-        display: inline-flex;
-        position: relative;
-    }
-
-    .nav-cart-badge {
-        position: absolute;
-        top: -6px;
-        right: -8px;
-        min-width: 16px;
-        height: 16px;
-        padding: 0 4px;
-        border-radius: 8px;
-        background: var(--mu);
-        color: var(--bg);
-        font-size: 10px;
-        letter-spacing: 0;
-        line-height: 16px;
-        text-align: center;
     }
 }
 

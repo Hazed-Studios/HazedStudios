@@ -114,8 +114,9 @@ async function fetchProducts(): Promise<{ products: Product[]; error: string | n
       let gallery = row.gallery || [];
 
       if (row.name.includes('Natural Linen')) {
-        // Front, Side, Back, Styled front — web-optimised WebP (1600px tall)
-        gallery = ['images/opt/1N.webp', 'images/opt/2N.webp', 'images/opt/3N.webp', 'images/opt/4N.webp'];
+        // Front, Side, Back, Styled front — web-optimised WebP (1600px tall).
+        // Bump the -vN suffix whenever these photos change: /images is browser-cached for a day.
+        gallery = ['images/opt/1N-v2.webp', 'images/opt/2N-v2.webp', 'images/opt/3N-v2.webp', 'images/opt/4N-v2.webp'];
         visual = 'images/natural linen.webp';
       } else if (row.name.includes('Baby Blue')) {
         // Front, Side, Back, Side
