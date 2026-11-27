@@ -654,47 +654,8 @@ nav {
     overflow: hidden;
     background: linear-gradient(160deg, var(--bll) 0%, var(--crl) 50%, var(--bg) 100%);
     background-size: cover;
-    background-position: center 33%;
+    background-position: center 29%;
     background-repeat: no-repeat;
-}
-
-.hero-bg-blur,
-.hero-desktop-img {
-    display: none;
-}
-
-@media(min-width: 769px) {
-    /* Show the full portrait cover photo on desktop without cropping the models or shirts */
-    .hero {
-        height: calc(100vh - 60px);
-        height: calc(100svh - 60px);
-        min-height: 520px;
-        padding: 0;
-        align-items: center;
-        justify-content: center;
-        background-color: #1f1a16;
-    }
-
-    .hero-bg-blur {
-        display: block;
-        position: absolute;
-        inset: -32px;
-        background-size: cover;
-        background-position: center 35%;
-        filter: blur(28px) brightness(0.65);
-        z-index: 0;
-    }
-
-    .hero-desktop-img {
-        display: block;
-        position: relative;
-        z-index: 1;
-        height: 100%;
-        width: auto;
-        max-width: 100%;
-        object-fit: contain;
-        box-shadow: 0 0 60px rgba(0, 0, 0, 0.45);
-    }
 }
 
 .hero-btn {
