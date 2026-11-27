@@ -37,6 +37,8 @@ const Home: React.FC<HomeProps> = () => {
     <div className="home-wrapper">
       {!imgLoaded && <PageLoader />}
       <section className="hero" style={{ backgroundImage: `url('${heroImageUrl}')`, opacity: imgLoaded ? 1 : 0, transition: 'opacity 0.8s ease' }}>
+        <div className="hero-bg-blur" style={{ backgroundImage: `url('${heroImageUrl}')` }} aria-hidden="true" />
+        <img className="hero-desktop-img" src={heroImageUrl} alt="Hazed Studios — Natural Linen and Baby Blue shirts" />
         <div className="hero-content" style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', zIndex: 10 }}>
           <button
             className="hero-btn"
