@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import type { Product } from '../types';
 import { supabase } from '../lib/supabase';
+import { useAppStore } from '../context/store';
 
 const FALLBACK_PRODUCTS: Product[] = [
   {
@@ -18,10 +19,10 @@ const FALLBACK_PRODUCTS: Product[] = [
     serial: 'DROP-01-POLO',
     visual: `${import.meta.env.BASE_URL}images/baby blue.webp`,
     gallery: [
-      `${import.meta.env.BASE_URL}images/1B.jpeg`,
-      `${import.meta.env.BASE_URL}images/2B.jpeg`,
-      `${import.meta.env.BASE_URL}images/3B.jpeg`,
-      `${import.meta.env.BASE_URL}images/4B.jpeg`,
+      `${import.meta.env.BASE_URL}images/opt/1B.webp`,
+      `${import.meta.env.BASE_URL}images/opt/2B.webp`,
+      `${import.meta.env.BASE_URL}images/opt/3B.webp`,
+      `${import.meta.env.BASE_URL}images/opt/4B.webp`,
     ],
   },
 ];
@@ -32,85 +33,38 @@ const resolveImagePath = (path: string | null | undefined): string => {
   return `${import.meta.env.BASE_URL}${path.replace(/^\/+/, '')}`;
 };
 
+// Products are fetched once per page load and shared by every component
+// that uses this hook (shop, product page, search...), instead of a new
+// Supabase request each time one of them mounts.
+let cachedResult: { products: Product[]; error: string | null } | null = null;
+let inflight: Promise<{ products: Product[]; error: string | null }> | null = null;
+
 export const useProducts = () => {
-  const [products, setProducts] = useState<Product[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [products, setProducts] = useState<Product[]>(cachedResult?.products ?? []);
+  const [loading, setLoading] = useState(!cachedResult);
+  const [error, setError] = useState<string | null>(cachedResult?.error ?? null);
 
   useEffect(() => {
+    if (cachedResult) return;
     let cancelled = false;
 
-    const load = async () => {
-      try {
-        const { data: rows, error: dbError } = await supabase
-          .from('products')
-          .select('*, product_stock(size, quantity)')
-          .order('created_at', { ascending: true });
+    if (!inflight) {
+      inflight = fetchProducts().then((result) => {
+        // Only keep successful loads, so a network hiccup is retried on the next page.
+        if (!result.error) cachedResult = result;
+        inflight = null;
+        return result;
+      });
+    }
 
-        if (dbError) throw dbError;
+    const pending = inflight;
+    pending.then((result) => {
+      if (cancelled) return;
+      setProducts(result.products);
+      setError(result.error);
+      setLoading(false);
+    });
 
-        if (cancelled) return;
-
-        if (!rows || rows.length === 0) {
-          // No products in the database yet — show the placeholder drop
-          // instead of an empty shop page.
-          setProducts(FALLBACK_PRODUCTS);
-          setLoading(false);
-          return;
-        }
-
-        const mapped: Product[] = rows.map((row: any) => {
-          const sizeStock: Record<string, number> = {};
-          (row.product_stock || []).forEach((s: { size: string; quantity: number }) => {
-            sizeStock[s.size] = s.quantity;
-          });
-          const totalStock = Object.keys(sizeStock).length
-            ? Object.values(sizeStock).reduce((sum, q) => sum + q, 0)
-            : row.stock ?? 0;
-
-          let visual = row.visual || row.image_url;
-          let gallery = row.gallery || [];
-
-          if (row.name.includes('Natural Linen')) {
-            // Front, Side, Back, Side
-            gallery = ['images/1N.JPG', 'images/2N.webp', 'images/3N.JPG', 'images/4N.webp'];
-            visual = 'images/natural linen.webp';
-          } else if (row.name.includes('Baby Blue')) {
-            // Front, Side, Back, Side
-            gallery = ['images/1B.jpeg', 'images/2B.jpeg', 'images/3B.jpeg', 'images/4B.jpeg'];
-            visual = 'images/baby blue.webp';
-          }
-
-          return {
-            id: row.id,
-            dbId: row.id,
-            name: row.name,
-            cat: row.cat || row.collection || '',
-            price: 700,
-            oldPrice: 1200,
-            stock: totalStock,
-            sizeStock,
-            story: row.story || row.description || '',
-            details: row.details || [],
-            serial: row.serial || row.sku || '',
-            visual: resolveImagePath(visual),
-            gallery: gallery.map(resolveImagePath),
-          };
-        });
-
-        setProducts(mapped);
-        setLoading(false);
-      } catch (e) {
-        console.error('Failed to load products from Supabase, using fallback:', e);
-        if (!cancelled) {
-          setError(e instanceof Error ? e.message : 'Failed to load products');
-          setProducts(FALLBACK_PRODUCTS);
-          setLoading(false);
-        }
-      }
-    };
-
-    load();
     return () => {
       cancelled = true;
     };
@@ -119,11 +73,80 @@ export const useProducts = () => {
   // Update global app state when products finish loading
   useEffect(() => {
     if (!loading) {
-      import('../context/store').then(({ useAppStore }) => {
-        useAppStore.getState().setLoaded(true);
-      });
+      useAppStore.getState().setLoaded(true);
     }
   }, [loading]);
 
   return { products, loading, error };
 };
+
+/** Call after an order so the next page shows the updated stock. */
+export const invalidateProductsCache = () => {
+  cachedResult = null;
+  inflight = null;
+};
+
+async function fetchProducts(): Promise<{ products: Product[]; error: string | null }> {
+  try {
+    const { data: rows, error: dbError } = await supabase
+      .from('products')
+      .select('*, product_stock(size, quantity)')
+      .order('created_at', { ascending: true });
+
+    if (dbError) throw dbError;
+
+    if (!rows || rows.length === 0) {
+      // No products in the database yet — show the placeholder drop
+      // instead of an empty shop page.
+      return { products: FALLBACK_PRODUCTS, error: null };
+    }
+
+    const mapped: Product[] = rows.map((row: any) => {
+      const sizeStock: Record<string, number> = {};
+      (row.product_stock || []).forEach((s: { size: string; quantity: number }) => {
+        sizeStock[s.size] = s.quantity;
+      });
+      const totalStock = Object.keys(sizeStock).length
+        ? Object.values(sizeStock).reduce((sum, q) => sum + q, 0)
+        : row.stock ?? 0;
+
+      let visual = row.visual || row.image_url;
+      let gallery = row.gallery || [];
+
+      if (row.name.includes('Natural Linen')) {
+        // Front, Side, Back, Side
+        // Web-optimised copies (max 1600px) of 1N/2N/3N/4N - the originals are 4000x6000
+        gallery = ['images/opt/1N.webp', 'images/opt/2N.webp', 'images/opt/3N.webp', 'images/opt/4N.webp'];
+        visual = 'images/natural linen.webp';
+      } else if (row.name.includes('Baby Blue')) {
+        // Front, Side, Back, Side
+        gallery = ['images/opt/1B.webp', 'images/opt/2B.webp', 'images/opt/3B.webp', 'images/opt/4B.webp'];
+        visual = 'images/baby blue.webp';
+      }
+
+      return {
+        id: row.id,
+        dbId: row.id,
+        name: row.name,
+        cat: row.cat || row.collection || '',
+        price: 700,
+        oldPrice: 1200,
+        stock: totalStock,
+        sizeStock,
+        story: row.story || row.description || '',
+        details: row.details || [],
+        serial: row.serial || row.sku || '',
+        visual: resolveImagePath(visual),
+        gallery: gallery.map(resolveImagePath),
+      };
+    });
+
+    return { products: mapped, error: null };
+  } catch (e) {
+    console.error('Failed to load products from Supabase, using fallback:', e);
+    return {
+      products: FALLBACK_PRODUCTS,
+      error: e instanceof Error ? e.message : 'Failed to load products',
+    };
+  }
+}

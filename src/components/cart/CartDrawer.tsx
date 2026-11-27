@@ -27,7 +27,7 @@ const CartDrawer: React.FC<CartDrawerProps> = ({ isOpen, onClose }) => {
       <div className={`cart-drawer ${isOpen ? 'open' : ''}`}>
         <div className="cart-head">
           <div className="cart-ttl">Your Cart</div>
-          <button className="cart-x" onClick={onClose}>
+          <button className="cart-x" onClick={onClose} aria-label="Close cart">
             ×
           </button>
         </div>
@@ -94,7 +94,7 @@ const CartDrawer: React.FC<CartDrawerProps> = ({ isOpen, onClose }) => {
               )}
 
               {cart.map((item, i) => (
-                <div className="cart-item" key={i}>
+                <div className="cart-item" key={`${item.id}-${item.size}-${item.color}`}>
                   <div className="ci-img">
                     {item.visual ? (
                       <img src={item.visual} alt={item.name} loading="lazy" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block', borderRadius: '4px' }} />
@@ -135,12 +135,12 @@ const CartDrawer: React.FC<CartDrawerProps> = ({ isOpen, onClose }) => {
                       )}
                     </div>
                     <div className="ci-qty" style={{ display: 'flex', alignItems: 'center', gap: '12px', marginTop: '12px' }}>
-                      <button style={{ border: '1px solid var(--bd)', background: 'none', cursor: 'pointer', padding: '4px 10px', borderRadius: '4px', color: 'var(--dk)' }} onClick={() => updateQuantity(i, (item.quantity || 1) - 1)}>-</button>
+                      <button style={{ border: '1px solid var(--bd)', background: 'none', cursor: 'pointer', padding: '4px 10px', borderRadius: '4px', color: 'var(--dk)' }} onClick={() => updateQuantity(i, (item.quantity || 1) - 1)} aria-label="Decrease quantity">-</button>
                       <span style={{ fontSize: '13px' }}>{item.quantity || 1}</span>
-                      <button style={{ border: '1px solid var(--bd)', background: 'none', cursor: 'pointer', padding: '4px 10px', borderRadius: '4px', color: 'var(--dk)' }} onClick={() => updateQuantity(i, (item.quantity || 1) + 1)}>+</button>
+                      <button style={{ border: '1px solid var(--bd)', background: 'none', cursor: 'pointer', padding: '4px 10px', borderRadius: '4px', color: 'var(--dk)' }} onClick={() => updateQuantity(i, (item.quantity || 1) + 1)} aria-label="Increase quantity">+</button>
                     </div>
                   </div>
-                  <button className="ci-rm" onClick={() => removeFromCart(i)}>
+                  <button className="ci-rm" onClick={() => removeFromCart(i)} aria-label={`Remove ${item.name}`}>
                     ×
                   </button>
                 </div>

@@ -511,6 +511,7 @@ nav {
 }
 
 .nav-cart-btn {
+    white-space: nowrap;
     font-size: 12px;
     letter-spacing: .2em;
     color: var(--mu);
@@ -653,7 +654,8 @@ nav {
     overflow: hidden;
     background: linear-gradient(160deg, var(--bll) 0%, var(--crl) 50%, var(--bg) 100%);
     background-size: 110%;
-    background-position: center;
+    /* portrait photo on a wide screen: keep the faces in frame */
+    background-position: center 20%;
     background-repeat: no-repeat;
 }
 
@@ -3215,9 +3217,17 @@ nav {
 }
 
 @media(min-width: 769px) {
+    /* Keep the photo at the top and visible while scrolling the (long) details
+       column, instead of centring it halfway down the page. */
+    .sp-left {
+        align-items: flex-start;
+    }
+
     .sp-img-container {
         height: auto;
         width: min(100%, 600px, calc((100vh - 240px) * 0.75));
+        position: sticky;
+        top: 140px;
     }
 }
 

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { useProducts } from '../hooks/useProducts';
 import ProductCard from '../components/product/ProductCard';
 import FilterDrawer from '../components/shared/FilterDrawer';
@@ -39,10 +39,6 @@ const Shop: React.FC<ShopProps> = () => {
     return result;
   }, [products, inStock, minPrice, maxPrice, sortValue]);
 
-  useEffect(() => {
-    window.scrollTo(0, 0);
-  }, []);
-
   return (
     <div className="shop-wrapper" style={{ paddingTop: '120px', paddingBottom: '80px', paddingLeft: '24px', paddingRight: '24px', maxWidth: '1400px', margin: '0 auto' }}>
 
@@ -81,6 +77,7 @@ const Shop: React.FC<ShopProps> = () => {
                 onClick={() => setIsSortOpen(false)}
               />
               <div className="custom-dropdown-menu">
+                <div className="custom-dropdown-item" onClick={() => { setSortValue('Featured'); setIsSortOpen(false); }}>FEATURED</div>
                 <div className="custom-dropdown-item" onClick={() => { setSortValue('PriceLowToHigh'); setIsSortOpen(false); }}>PRICE: LOW TO HIGH</div>
                 <div className="custom-dropdown-item" onClick={() => { setSortValue('PriceHighToLow'); setIsSortOpen(false); }}>PRICE: HIGH TO LOW</div>
               </div>

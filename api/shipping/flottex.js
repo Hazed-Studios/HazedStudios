@@ -1,13 +1,35 @@
+import { clip, verifyRecentOrder } from '../_lib/security.js';
+
 export default async function handler(req, res) {
   if (req.method !== 'POST') {
     return res.status(405).json({ error: 'Method Not Allowed' });
   }
 
-  console.log('--- Received Flottex API Request ---');
-  const { customerName, phone, address, governorate, products, orderId, price, paymentMethod } = req.body;
+  const body = req.body || {};
+  const customerName = clip(body.customerName, 100);
+  const phone = clip(body.phone, 20).replace(/\s+/g, '');
+  const address = clip(body.address, 500);
+  const governorate = clip(body.governorate, 60);
+  const products = clip(body.products, 500);
+  const orderId = body.orderId;
+  const price = Number(body.price);
+  const paymentMethod = body.paymentMethod === 'InstaPay' ? 'InstaPay' : 'COD';
 
   if (!customerName || !phone || !address || !governorate) {
     return res.status(400).json({ error: 'Missing required fields' });
+  }
+  if (!/^01[0125][0-9]{8}$/.test(phone)) {
+    return res.status(400).json({ error: 'Invalid phone number' });
+  }
+  if (!Number.isFinite(price) || price < 0 || price > 100000) {
+    return res.status(400).json({ error: 'Invalid price' });
+  }
+
+  // This endpoint creates a real (paid) courier shipment, so only do it
+  // for an order that was really just placed on the site.
+  const check = await verifyRecentOrder(orderId, phone);
+  if (!check.ok) {
+    return res.status(check.status).json({ error: check.error });
   }
 
   // If the customer pays with InstaPay, the shipping company should collect 0 EGP (Prepaid)
@@ -67,7 +89,7 @@ export default async function handler(req, res) {
     const zoneMap = {
       "Cairo": { zone: 1, subzone: 344 },
       "Giza": { zone: 2, subzone: 330 },
-      "Alexandria": { zone: 3, subzone: 61 },
+      "Alexandria": { zone: 3, subzone: 308 }, // 308 = "غير محدد" (was 61 = المنشية only)
       "Qalyubia": { zone: 4, subzone: 107 },
       "Dakahlia": { zone: 7, subzone: 136 },
       "Damietta": { zone: 9, subzone: 162 },
@@ -86,9 +108,9 @@ export default async function handler(req, res) {
       "Sohag": { zone: 21, subzone: 262 },
       "Qena": { zone: 22, subzone: 269 },
       "Luxor": { zone: 23, subzone: 276 },
-      "Aswan": { zone: 24, subzone: 280 },
-      "Red Sea": { zone: 26, subzone: 288 },
-      "New Valley": { zone: 25, subzone: 285 },
+      "Aswan": { zone: 24, subzone: 318 }, // 318 = اسوان (was 280 = ادفو)
+      "Red Sea": { zone: 26, subzone: 310 }, // 310 = الغردقة (was 288 = سفاجا)
+      "New Valley": { zone: 25, subzone: 286 }, // 286 = الخارجة, the capital (was 285 = الداخلة)
       "Beni Suef": { zone: 18, subzone: 243 },
       "Monufia": { zone: 5, subzone: 119 },
       "Gharbia": { zone: 6, subzone: 128 }
@@ -132,7 +154,7 @@ export default async function handler(req, res) {
 
     if (shipmentData.errors) {
       console.error('Flottex create shipment error:', JSON.stringify(shipmentData.errors, null, 2));
-      return res.status(500).json({ error: 'Failed to create Flottex shipment', details: shipmentData.errors });
+      return res.status(500).json({ error: 'Failed to create Flottex shipment' });
     }
 
     return res.status(200).json({ success: true, shipment: shipmentData.data.saveShipment });

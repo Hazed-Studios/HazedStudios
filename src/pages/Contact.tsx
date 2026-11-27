@@ -1,10 +1,13 @@
 import React, { useState, useRef, useEffect } from 'react';
-import JSZip from 'jszip';
+
+// Vercel rejects request bodies over ~4.5 MB, so keep attachments under this.
+const MAX_UPLOAD_BYTES = 4 * 1024 * 1024;
 
 const Contact: React.FC = () => {
   const [fileNames, setFileNames] = useState<string[]>([]);
   const filesRef = useRef<File[]>([]);
   const [status, setStatus] = useState<string>('');
+  const [fileError, setFileError] = useState<string>('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [inquiryType, setInquiryType] = useState('general');
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
@@ -36,6 +39,7 @@ const Contact: React.FC = () => {
       e.target.files = dt.files;
 
       setFileNames(filesRef.current.map(f => f.name));
+      setFileError('');
     }
   };
 
@@ -50,6 +54,7 @@ const Contact: React.FC = () => {
     }
 
     setFileNames(filesRef.current.map(f => f.name));
+    setFileError('');
   };
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
@@ -61,7 +66,16 @@ const Contact: React.FC = () => {
     const formData = new FormData(form);
 
     try {
+      const totalBytes = filesRef.current.reduce((sum, f) => sum + f.size, 0);
+      if (totalBytes > MAX_UPLOAD_BYTES) {
+        setFileError('Attachments are too large (max 4 MB in total). Please send smaller photos, or email them to hazed.co.hr@gmail.com.');
+        return;
+      }
+      setFileError('');
+
       if (filesRef.current.length > 1) {
+        // Loaded only when needed, keeps ~100 KB off the contact page.
+        const { default: JSZip } = await import('jszip');
         const zip = new JSZip();
         filesRef.current.forEach(file => {
           zip.file(file.name, file);
@@ -95,8 +109,10 @@ const Contact: React.FC = () => {
         setFileNames([]);
         filesRef.current = [];
         form.reset();
+      } else if (response.status === 413) {
+        setStatus('Your attachments are too large. Please send smaller photos (max 4 MB) and try again.');
       } else {
-        setStatus('Something went wrong. Please try again.');
+        setStatus('Something went wrong. Please try again, or email us at hazed.co.hr@gmail.com.');
       }
     } catch (error) {
       console.error('Submission error:', error);
@@ -293,6 +309,11 @@ const Contact: React.FC = () => {
                     multiple
                   />
                 </div>
+                {fileError && (
+                  <div role="alert" style={{ fontSize: '12px', color: '#c0392b', marginTop: '10px', lineHeight: '1.5' }}>
+                    {fileError}
+                  </div>
+                )}
                 <div style={{ fontSize: '11px', color: 'var(--mu)', marginTop: '12px', lineHeight: '1.5', fontStyle: 'italic' }}>
                   Note: When making a return, you should send 2 clear photos of the product (front and back) showing the entire product in a formal way.
                 </div>

@@ -1,4 +1,18 @@
 import React from 'react';
+import { Link } from 'react-router-dom';
+
+const base = import.meta.env.BASE_URL;
+
+// Real campaign shots instead of the old "LOOK 01…06" grey placeholders.
+// To change the lookbook, just edit this list (files live in public/images/opt).
+const LOOKS = [
+  { src: `${base}images/opt/hero.webp`, alt: 'Natural Linen and Baby Blue linen shirts' },
+  { src: `${base}images/opt/1N.webp`, alt: 'Natural Linen shirt — front' },
+  { src: `${base}images/opt/1B.webp`, alt: 'Baby Blue linen shirt — front' },
+  { src: `${base}images/opt/3N.webp`, alt: 'Natural Linen shirt — back' },
+  { src: `${base}images/opt/2B.webp`, alt: 'Baby Blue linen shirt — side' },
+  { src: `${base}images/opt/4N.webp`, alt: 'Natural Linen shirt — side' },
+];
 
 const Lookbook: React.FC = () => {
   return (
@@ -6,35 +20,25 @@ const Lookbook: React.FC = () => {
       <h1 className="page-title" style={{ borderBottom: 'none', textAlign: 'center', marginBottom: '60px' }}>
         Lookbook — Collection 01
       </h1>
-      
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: '2px', background: 'var(--bd)', border: '1px solid var(--bd)' }}>
-        
-        {/* Placeholder images - these can be replaced with actual lookbook shots */}
-        <div style={{ background: 'var(--bg2)', aspectRatio: '3/4', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--mu)', fontSize: '11px', letterSpacing: '.2em' }}>
-          LOOK 01
-        </div>
-        <div style={{ background: 'var(--bg2)', aspectRatio: '3/4', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--mu)', fontSize: '11px', letterSpacing: '.2em' }}>
-          LOOK 02
-        </div>
-        <div style={{ background: 'var(--bg2)', aspectRatio: '3/4', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--mu)', fontSize: '11px', letterSpacing: '.2em' }}>
-          LOOK 03
-        </div>
-        <div style={{ background: 'var(--bg2)', aspectRatio: '3/4', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--mu)', fontSize: '11px', letterSpacing: '.2em' }}>
-          LOOK 04
-        </div>
-        <div style={{ background: 'var(--bg2)', aspectRatio: '3/4', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--mu)', fontSize: '11px', letterSpacing: '.2em' }}>
-          LOOK 05
-        </div>
-        <div style={{ background: 'var(--bg2)', aspectRatio: '3/4', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--mu)', fontSize: '11px', letterSpacing: '.2em' }}>
-          LOOK 06
-        </div>
 
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: '2px', background: 'var(--bd)', border: '1px solid var(--bd)' }}>
+        {LOOKS.map((look) => (
+          <div key={look.src} style={{ background: 'var(--bg2)', aspectRatio: '3/4', overflow: 'hidden' }}>
+            <img
+              src={look.src}
+              alt={look.alt}
+              loading="lazy"
+              decoding="async"
+              style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+            />
+          </div>
+        ))}
       </div>
 
       <div style={{ textAlign: 'center', marginTop: '60px' }}>
-        <a href="/#collection" className="btn-dk" style={{ textDecoration: 'none', display: 'inline-block' }}>
+        <Link to="/shop" className="btn-dk" style={{ textDecoration: 'none', display: 'inline-block' }}>
           Shop Collection
-        </a>
+        </Link>
       </div>
     </div>
   );

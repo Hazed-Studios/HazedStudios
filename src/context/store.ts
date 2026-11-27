@@ -25,7 +25,11 @@ export const useCartStore = create<CartState>()(
           );
           if (existingIndex >= 0) {
             const newCart = [...state.cart];
-            newCart[existingIndex].quantity = (newCart[existingIndex].quantity || 1) + (item.quantity || 1);
+            const existing = newCart[existingIndex];
+            newCart[existingIndex] = {
+              ...existing,
+              quantity: (existing.quantity || 1) + (item.quantity || 1),
+            };
             return { cart: newCart };
           }
           return { cart: [...state.cart, { ...item, quantity: item.quantity || 1 }] };
@@ -38,7 +42,11 @@ export const useCartStore = create<CartState>()(
               (i) => i.id === item.id && i.size === item.size && i.color === item.color
             );
             if (existingIndex >= 0) {
-              newCart[existingIndex].quantity = (newCart[existingIndex].quantity || 1) + (item.quantity || 1);
+              const existing = newCart[existingIndex];
+              newCart[existingIndex] = {
+                ...existing,
+                quantity: (existing.quantity || 1) + (item.quantity || 1),
+              };
             } else {
               newCart.push({ ...item, quantity: item.quantity || 1 });
             }
@@ -52,10 +60,11 @@ export const useCartStore = create<CartState>()(
       updateQuantity: (index, qty) =>
         set((state) => {
           const newCart = [...state.cart];
+          if (!newCart[index]) return { cart: newCart };
           if (qty <= 0) {
             newCart.splice(index, 1);
           } else {
-            newCart[index].quantity = qty;
+            newCart[index] = { ...newCart[index], quantity: qty };
           }
           return { cart: newCart };
         }),
@@ -94,16 +103,26 @@ interface NotificationState {
   hideNotif: () => void;
 }
 
+// Keep a single hide-timer so a new notification isn't cut short by the
+// timer of the previous one.
+let notifTimer: ReturnType<typeof setTimeout> | null = null;
+
 export const useNotificationStore = create<NotificationState>((set) => ({
   message: null,
   color: 'var(--cr)',
   showNotif: (msg, color = 'var(--cr)') => {
+    if (notifTimer) clearTimeout(notifTimer);
     set({ message: msg, color });
-    setTimeout(() => {
+    notifTimer = setTimeout(() => {
       set({ message: null });
+      notifTimer = null;
     }, 2800);
   },
-  hideNotif: () => set({ message: null }),
+  hideNotif: () => {
+    if (notifTimer) clearTimeout(notifTimer);
+    notifTimer = null;
+    set({ message: null });
+  },
 }));
 
 interface AppState {

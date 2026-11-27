@@ -23,7 +23,14 @@ export default async function handler(req, res) {
     if (!verifyRes.ok) {
       return res.status(401).json({ error: 'Unauthorized' });
     }
-  } catch (err) {
+    // A valid session alone isn't enough (anyone who can sign up to Supabase
+    // would have one) - it must be the store admin account.
+    const user = await verifyRes.json();
+    const adminEmail = (process.env.ADMIN_EMAIL || 'admin@hazedstudios.com').toLowerCase();
+    if ((user?.email || '').toLowerCase() !== adminEmail) {
+      return res.status(403).json({ error: 'Forbidden' });
+    }
+  } catch {
     return res.status(401).json({ error: 'Unauthorized' });
   }
 
@@ -39,7 +46,7 @@ export default async function handler(req, res) {
       const since = sinceDate.toISOString();
       const until = new Date().toISOString();
       
-      let q = `since=${since}&until=${until}`;
+      let q = `since=${encodeURIComponent(since)}&until=${encodeURIComponent(until)}`;
       if (query) q += `&${query}`;
 
       const response = await fetch(`https://api.vercel.com/v1/query/web-analytics/${type}/${endpoint}?projectId=${process.env.VERCEL_PROJECT_ID}&${q}`, {

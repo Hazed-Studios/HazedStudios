@@ -16,6 +16,20 @@ export const isPoloItem = (item: CartItem): boolean => {
   return name.includes('linen') || name.includes('polo');
 };
 
+/**
+ * Price of N polo/linen pieces under the bundle rules:
+ * 1 = 700, 2 = 1,200, 3 = 1,650, then groups of 3 + the best remainder.
+ */
+export const getPoloBundlePrice = (qty: number): number => {
+  if (qty <= 0) return 0;
+  const groupsOf3 = Math.floor(qty / 3);
+  const rem = qty % 3;
+  let total = groupsOf3 * 1650;
+  if (rem === 2) total += 1200;
+  else if (rem === 1) total += 700;
+  return total;
+};
+
 export const getBundleInfo = (cart: CartItem[]): BundleInfo => {
   let totalPoloQty = 0;
   let nonPoloSubtotal = 0;
@@ -36,26 +50,7 @@ export const getBundleInfo = (cart: CartItem[]): BundleInfo => {
   const regularSaleTotal = totalPoloQty * 700;
   const originalFullTotal = totalPoloQty * 1200;
 
-  let bundleTotal = 0;
-  if (totalPoloQty === 0) {
-    bundleTotal = 0;
-  } else if (totalPoloQty === 1) {
-    bundleTotal = 700;
-  } else if (totalPoloQty === 2) {
-    bundleTotal = 1200;
-  } else if (totalPoloQty === 3) {
-    bundleTotal = 1650;
-  } else {
-    // Multiples of 3 with optimal remainder
-    const groupsOf3 = Math.floor(totalPoloQty / 3);
-    const rem = totalPoloQty % 3;
-    bundleTotal = groupsOf3 * 1650;
-    if (rem === 2) {
-      bundleTotal += 1200;
-    } else if (rem === 1) {
-      bundleTotal += 700;
-    }
-  }
+  const bundleTotal = getPoloBundlePrice(totalPoloQty);
 
   const bundleDiscount = Math.max(0, regularSaleTotal - bundleTotal);
   const totalSavedVsOriginal = Math.max(0, originalFullTotal - bundleTotal);
@@ -91,4 +86,29 @@ export const calculateCartSubtotal = (cart: CartItem[]): number => {
 
 export const calculateCartOriginalTotal = (cart: CartItem[]): number => {
   return getBundleInfo(cart).originalFullTotal;
+};
+
+export interface PricedLine {
+  item: CartItem;
+  qty: number;
+  /** Final price per piece after bundle + coupon, rounded to 2 decimals. */
+  unitPrice: number;
+}
+
+/**
+ * Splits the final cart total (bundle pricing + optional coupon) across the
+ * cart lines, so the prices saved with the order add up to what the
+ * customer actually saw at checkout.
+ */
+export const getPricedLines = (cart: CartItem[], discountRate = 0): PricedLine[] => {
+  const totalPoloQty = cart.reduce((n, i) => n + (isPoloItem(i) ? i.quantity || 1 : 0), 0);
+  const poloBundleTotal = getPoloBundlePrice(totalPoloQty);
+  const poloUnit = totalPoloQty > 0 ? poloBundleTotal / totalPoloQty : 0;
+  const factor = 1 - Math.min(Math.max(discountRate, 0), 1);
+
+  return cart.map((item) => {
+    const qty = item.quantity || 1;
+    const base = isPoloItem(item) ? poloUnit : item.price;
+    return { item, qty, unitPrice: Math.round(base * factor * 100) / 100 };
+  });
 };

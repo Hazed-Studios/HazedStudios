@@ -374,7 +374,7 @@ export class AdminService {
       size_stock[s.size] = s.quantity;
       size_capacity[s.size] = s.initial_quantity;
     });
-    const { product_stock, ...product } = row;
+    const { product_stock: _productStock, ...product } = row;
     return {
       ...product,
       size_stock: Object.keys(size_stock).length ? size_stock : product.size_stock,

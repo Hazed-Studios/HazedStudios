@@ -4,6 +4,8 @@ import { useCartStore, useNotificationStore } from '../context/store';
 import { useNavigate, useParams } from 'react-router-dom';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { track } from '@vercel/analytics/react';
+import { getPoloBundlePrice } from '../utils/cartUtils';
+import { trackMeta } from '../lib/pixel';
 
 interface ShopProps {
   onOpenCart: () => void;
@@ -70,6 +72,58 @@ const ProductDetails: React.FC<ShopProps> = ({ onOpenCart }) => {
     if (!thePolo) return;
     setTotalStockLeft(thePolo.stock);
   }, [thePolo]);
+
+  // Meta Pixel: product viewed (once per product page)
+  useEffect(() => {
+    if (!thePolo) return;
+    trackMeta('ViewContent', {
+      content_ids: [String(thePolo.dbId)],
+      content_name: thePolo.name,
+      content_type: 'product',
+      value: thePolo.price,
+      currency: 'EGP',
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [thePolo?.dbId]);
+
+  const trackAddToCart = () => {
+    const pieces = bundleTier === 1 ? quantity : bundleTier;
+    const ids = bundleTier === 1
+      ? [String(thePolo?.dbId)]
+      : bundlePieces.slice(0, bundleTier).map((pc) => String((products.find((p) => p.name.includes(pc.color)) || thePolo)?.dbId));
+    trackMeta('AddToCart', {
+      content_ids: [...new Set(ids)],
+      content_type: 'product',
+      num_items: pieces,
+      value: getPoloBundlePrice(pieces),
+      currency: 'EGP',
+    });
+  };
+
+  // Switching colour shows that colour's gallery from the first photo.
+  useEffect(() => {
+    setCurrentImageIndex(0);
+  }, [selectedColor]);
+
+  // Keep the quantity within what's actually in stock for the chosen size/colour.
+  const selectedSizeStock = thePolo ? thePolo.sizeStock[selectedSize] || 0 : 0;
+  useEffect(() => {
+    setQuantity((q) => Math.max(1, Math.min(q, selectedSizeStock || 1)));
+  }, [selectedSizeStock]);
+
+  // Once stock is known, don't pre-select sold-out sizes.
+  useEffect(() => {
+    if (!products.length) return;
+    const stockOf = (color: string, size: string) =>
+      (products.find((p) => p.name.includes(color))?.sizeStock[size] || 0);
+    const pickSize = (color: string, preferred: string) =>
+      stockOf(color, preferred) > 0
+        ? preferred
+        : ['M', 'L', 'S'].find((sz) => stockOf(color, sz) > 0) || preferred;
+
+    setBundlePieces((pieces) => pieces.map((pc) => ({ ...pc, size: pickSize(pc.color, pc.size) })));
+    setSelectedSize((sz) => pickSize(initialColor, sz));
+  }, [products, initialColor]); // when the product list (stock) arrives
 
   const nextImage = (e?: React.MouseEvent) => {
     if (e) e.stopPropagation();
@@ -170,6 +224,7 @@ const ProductDetails: React.FC<ShopProps> = ({ onOpenCart }) => {
       showNotif(`Bundle added to cart (${bundleTier} pieces • ${savingsMsg})`);
     }
     track('Add to Cart');
+    trackAddToCart();
     onOpenCart();
   };
 
@@ -202,17 +257,23 @@ const ProductDetails: React.FC<ShopProps> = ({ onOpenCart }) => {
       });
       addMultipleToCart(itemsToAdd);
     }
+    trackAddToCart();
     navigate('/checkout');
   };
 
   const getButtonPrice = () => {
-    if (bundleTier === 1) return (700 * quantity).toLocaleString();
+    // More than one piece automatically gets the bundle price in the cart,
+    // so show that same price on the button.
+    if (bundleTier === 1) return getPoloBundlePrice(quantity).toLocaleString();
     if (bundleTier === 2) return '1,200';
     return '1,650';
   };
 
   const getSavingsText = () => {
-    if (bundleTier === 1) return 'Save 500 EGP vs original 1,200 EGP';
+    if (bundleTier === 1) {
+      const saved = 1200 * quantity - getPoloBundlePrice(quantity);
+      return `Save ${saved.toLocaleString()} EGP vs original ${(1200 * quantity).toLocaleString()} EGP`;
+    }
     if (bundleTier === 2) return 'Save 1,200 EGP instead of 1,400 (was 2,400 EGP)';
     return 'Save 1,950 EGP instead of 2,100 (was 3,600 EGP)';
   };
@@ -251,7 +312,7 @@ const ProductDetails: React.FC<ShopProps> = ({ onOpenCart }) => {
                     height={1600}
                     loading="eager"
                     decoding="async"
-                    fetchPriority="high"
+                    fetchPriority={idx === 0 ? 'high' : 'low'}
                     className="sp-img"
                     style={{
                       flex: '0 0 100%',
@@ -659,9 +720,9 @@ const ProductDetails: React.FC<ShopProps> = ({ onOpenCart }) => {
                                   key={c}
                                   type="button"
                                   onClick={() => {
-                                    const next = [...bundlePieces];
-                                    next[idx].color = c;
-                                    setBundlePieces(next);
+                                    setBundlePieces((pieces) =>
+                                      pieces.map((pc, i) => (i === idx ? { ...pc, color: c } : pc))
+                                    );
                                     setSelectedColor(c); // Update gallery preview
                                   }}
                                   style={{
@@ -704,9 +765,9 @@ const ProductDetails: React.FC<ShopProps> = ({ onOpenCart }) => {
                                     }}
                                     onClick={() => {
                                       if (isOk) {
-                                        const next = [...bundlePieces];
-                                        next[idx].size = s;
-                                        setBundlePieces(next);
+                                        setBundlePieces((pieces) =>
+                                          pieces.map((pc, i) => (i === idx ? { ...pc, size: s } : pc))
+                                        );
                                       }
                                     }}
                                   >
@@ -778,7 +839,7 @@ const ProductDetails: React.FC<ShopProps> = ({ onOpenCart }) => {
             style={{ maxWidth: '95vw', maxHeight: '95vh', objectFit: 'contain', borderRadius: '4px', boxShadow: '0 20px 40px rgba(26, 18, 8, .1)' }}
             alt="Zoomed product"
           />
-          <button style={{ position: 'absolute', top: '24px', right: '32px', background: 'none', border: 'none', fontSize: '40px', fontWeight: 300, color: 'var(--dk)', cursor: 'pointer' }}>×</button>
+          <button aria-label="Close zoom" style={{ position: 'absolute', top: '24px', right: '32px', background: 'none', border: 'none', fontSize: '40px', fontWeight: 300, color: 'var(--dk)', cursor: 'pointer' }}>×</button>
         </div>
       )}
 

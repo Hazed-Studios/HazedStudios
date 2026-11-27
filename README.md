@@ -1,32 +1,35 @@
-# React + TypeScript + Vite
+# HAZED.STUDIOS — website
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+React + TypeScript + Vite storefront, deployed on **Vercel**, with **Supabase** for products, stock and orders.
 
-Currently, two official plugins are available:
+## Run locally
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
-
-## React Compiler
-
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
-
-## Expanding the Oxlint configuration
-
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `oxlint-tsgolint` and editing `.oxlintrc.json`:
-
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
+```bash
+npm install
+cp .env.example .env   # then fill in the values
+npm run dev
 ```
 
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+`npm run build` type-checks and builds to `dist/`. `npm run lint` runs oxlint.
+
+## Folders
+
+| Path | What it is |
+| --- | --- |
+| `src/` | The website (pages, cart, checkout, hidden admin panel) |
+| `api/` | Vercel serverless functions: contact form, order email, Flottex shipping, admin analytics |
+| `api/_lib/` | Shared helpers for the API (not deployed as routes) |
+| `public/images/` | Original photos. `public/images/opt/` holds the web-optimised copies the site actually uses |
+| `server/` | Old local Express + MySQL server — **not used in production** |
+| `shopify-theme/` | Shopify (Dawn-based) version of the store. Run `python zip.py` to rebuild `hazed-studios-theme.zip` |
+
+## Environment variables
+
+See `.env.example`. Anything starting with `VITE_` is public (it is shipped to the browser).
+Secrets (`EMAIL_APP_PASSWORD`, `FLOTTEX_*`, `SUPABASE_SERVICE_ROLE_KEY`, `VERCEL_TOKEN`) must only be set in Vercel's
+environment variables, never with a `VITE_` prefix.
+
+## Admin
+
+Open the admin login with `Ctrl + Shift + A`, by typing `hazedadmin`, or by tapping the footer brand name 7 times.
+Login uses the Supabase account `admin@hazedstudios.com`.

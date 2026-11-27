@@ -75,7 +75,7 @@ const FilterDrawer: React.FC<FilterDrawerProps> = ({
               {productCount} PRODUCTS
             </span>
           </div>
-          <button className="cart-x" onClick={onClose}>×</button>
+          <button className="cart-x" onClick={onClose} aria-label="Close filters">×</button>
         </div>
 
         <div className="filter-body">
@@ -163,6 +163,7 @@ const FilterDrawer: React.FC<FilterDrawerProps> = ({
             </div>
             <div className="filter-dropdown">
               <select value={sortBy} onChange={(e) => setSortBy(e.target.value)}>
+                <option value="Featured">Featured</option>
                 <option value="PriceLowToHigh">Price: Low to High</option>
                 <option value="PriceHighToLow">Price: High to Low</option>
               </select>

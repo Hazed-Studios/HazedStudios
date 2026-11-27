@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 interface HomeProps {
@@ -16,69 +16,21 @@ const PageLoader = () => (
   </div>
 );
 
+// Web-optimised copy of IMG_9107.webp (1600x2400, ~160 KB instead of 4000x6000, ~1.5 MB)
+const heroImageUrl = `${import.meta.env.BASE_URL}images/opt/hero.webp`;
+
 const Home: React.FC<HomeProps> = () => {
-  const canvasRef = useRef<HTMLCanvasElement>(null);
   const navigate = useNavigate();
   const [imgLoaded, setImgLoaded] = useState(false);
-  const heroImageUrl = `${import.meta.env.BASE_URL}images/IMG_9107.webp`;
 
   useEffect(() => {
     const img = new Image();
-    img.src = heroImageUrl;
     img.onload = () => setImgLoaded(true);
-  }, [heroImageUrl]);
-
-  // Canvas particles
-  useEffect(() => {
-    const C = canvasRef.current;
-    if (!C) return;
-    const ctx = C.getContext('2d');
-    if (!ctx) return;
-
-    let animationFrameId: number;
-
-    const rsz = () => {
-      C.width = window.innerWidth;
-      C.height = window.innerHeight;
-    };
-    window.addEventListener('resize', rsz);
-    rsz();
-
-    const pts = Array.from({ length: 40 }).map(() => ({
-      x: Math.random() * C.width,
-      y: Math.random() * C.height,
-      vx: (Math.random() - 0.5) * 0.2,
-      vy: (Math.random() - 0.5) * 0.2,
-      a: Math.random() * 0.5 + 0.1
-    }));
-
-    const draw = () => {
-      ctx.clearRect(0, 0, C.width, C.height);
-      ctx.fillStyle = 'var(--bg2)';
-      ctx.fillRect(0, 0, C.width, C.height);
-
-      pts.forEach(p => {
-        p.x += p.vx;
-        p.y += p.vy;
-        if (p.x < 0) p.x = C.width;
-        if (p.x > C.width) p.x = 0;
-        if (p.y < 0) p.y = C.height;
-        if (p.y > C.height) p.y = 0;
-
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, 1.5, 0, Math.PI * 2);
-        ctx.fillStyle = `rgba(192, 127, 69, ${p.a})`;
-        ctx.fill();
-      });
-
-      animationFrameId = requestAnimationFrame(draw);
-    };
-    draw();
-
-    return () => {
-      window.removeEventListener('resize', rsz);
-      cancelAnimationFrame(animationFrameId);
-    };
+    // Never leave the visitor stuck on the loader if the photo fails or is slow.
+    img.onerror = () => setImgLoaded(true);
+    const fallback = setTimeout(() => setImgLoaded(true), 4000);
+    img.src = heroImageUrl;
+    return () => clearTimeout(fallback);
   }, []);
 
   return (
@@ -95,7 +47,7 @@ const Home: React.FC<HomeProps> = () => {
         </div>
       </section>
 
-      <div className="mq">
+      <div className="mq" aria-hidden="true">
         <div className="mq-track">
           {[...Array(12)].map((_, idx) => (
             <div className="mq-item" key={idx}>

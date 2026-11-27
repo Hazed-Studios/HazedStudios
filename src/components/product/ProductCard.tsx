@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import type { Product } from '../../types';
 import { useCartStore, useNotificationStore } from '../../context/store';
 import { useNavigate } from 'react-router-dom';
+import { trackMeta } from '../../lib/pixel';
 
 interface ProductCardProps {
   product: Product;
@@ -11,13 +12,32 @@ interface ProductCardProps {
 const ProductCard: React.FC<ProductCardProps> = ({ product, onClick }) => {
   const { addToCart } = useCartStore();
   const { showNotif } = useNotificationStore();
-  const [selectedSize, setSelectedSize] = useState<string>('M');
+  const SIZES = ['S', 'M', 'L'];
+  const stockFor = (size: string) => product.sizeStock[size] || 0;
+  // Default to M when it's in stock, otherwise the first size that is -
+  // so "Add to Cart" never adds a sold-out size by default.
+  const firstAvailable = stockFor('M') > 0 ? 'M' : SIZES.find((s) => stockFor(s) > 0) || 'M';
+  const [selectedSize, setSelectedSize] = useState<string>(firstAvailable);
   const [quantity, setQuantity] = useState<number>(1);
+  const maxQty = stockFor(selectedSize);
+  const sizeAvailable = maxQty > 0;
   const [isHovered, setIsHovered] = useState(false);
   const navigate = useNavigate();
 
+  const trackAdd = () =>
+    trackMeta('AddToCart', {
+      content_ids: [String(product.dbId)],
+      content_name: product.name,
+      content_type: 'product',
+      num_items: quantity,
+      value: product.price * quantity,
+      currency: 'EGP',
+    });
+
   const handleAddToCart = (e: React.MouseEvent) => {
     e.stopPropagation();
+    if (!sizeAvailable) return;
+    trackAdd();
     addToCart({
       id: product.dbId,
       name: product.name,
@@ -33,6 +53,8 @@ const ProductCard: React.FC<ProductCardProps> = ({ product, onClick }) => {
 
   const handleBuyNow = (e: React.MouseEvent) => {
     e.stopPropagation();
+    if (!sizeAvailable) return;
+    trackAdd();
     addToCart({
       id: product.dbId,
       name: product.name,
@@ -51,6 +73,7 @@ const ProductCard: React.FC<ProductCardProps> = ({ product, onClick }) => {
     e.stopPropagation();
     if (isAvailable) {
       setSelectedSize(size);
+      setQuantity((q) => Math.min(q, stockFor(size)) || 1);
     }
   };
 
@@ -100,7 +123,7 @@ const ProductCard: React.FC<ProductCardProps> = ({ product, onClick }) => {
         <div className="prod-hover" style={{ padding: '16px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
             <div className="size-row" style={{ margin: 0, padding: 0 }}>
-              {['S', 'M', 'L'].map((s) => {
+              {SIZES.map((s) => {
                 const isOk = (product.sizeStock[s] || 0) > 0;
                 return (
                   <button
@@ -116,9 +139,9 @@ const ProductCard: React.FC<ProductCardProps> = ({ product, onClick }) => {
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
               <span style={{ fontSize: '10px', textTransform: 'uppercase', color: 'var(--bg)', letterSpacing: '.1em', opacity: 0.8, marginRight: '4px' }}>QTY</span>
-              <button style={{ background: 'none', border: '1px solid rgba(255,255,255,0.4)', color: '#fff', padding: '0px 6px', borderRadius: '4px', height: '24px' }} onClick={(e) => { e.stopPropagation(); setQuantity(Math.max(1, quantity - 1)); }}>-</button>
+              <button style={{ background: 'none', border: '1px solid rgba(255,255,255,0.4)', color: '#fff', padding: '0px 6px', borderRadius: '4px', height: '24px' }} onClick={(e) => { e.stopPropagation(); setQuantity(Math.max(1, quantity - 1)); }} aria-label="Decrease quantity">-</button>
               <span style={{ fontSize: '11px', color: '#fff', minWidth: '12px', textAlign: 'center' }}>{quantity}</span>
-              <button style={{ background: 'none', border: '1px solid rgba(255,255,255,0.4)', color: '#fff', padding: '0px 6px', borderRadius: '4px', height: '24px' }} onClick={(e) => { e.stopPropagation(); setQuantity(quantity + 1); }}>+</button>
+              <button style={{ background: 'none', border: '1px solid rgba(255,255,255,0.4)', color: '#fff', padding: '0px 6px', borderRadius: '4px', height: '24px' }} onClick={(e) => { e.stopPropagation(); setQuantity(Math.min(quantity + 1, Math.max(maxQty, 1))); }} disabled={quantity >= maxQty} aria-label="Increase quantity">+</button>
             </div>
           </div>
           <div style={{ display: 'flex', gap: '8px' }}>
@@ -126,7 +149,7 @@ const ProductCard: React.FC<ProductCardProps> = ({ product, onClick }) => {
               className="btn-atc"
               style={{ flex: 1, padding: '8px 0', fontSize: '11px' }}
               onClick={handleAddToCart}
-              disabled={product.stock === 0}
+              disabled={product.stock === 0 || !sizeAvailable}
             >
               {product.stock === 0 ? 'Sold Out' : 'Add to Cart'}
             </button>

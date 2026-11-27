@@ -1,11 +1,12 @@
 import React, { useState, useEffect } from 'react';
+import { Link } from 'react-router-dom';
 
 const CookieBanner: React.FC = () => {
   const [show, setShow] = useState(false);
 
   useEffect(() => {
     const timer = setTimeout(() => {
-      if (!localStorage.getItem('hz_cookie')) {
+      if (localStorage.getItem('hz_cookie') === null) {
         setShow(true);
       }
     }, 1500);
@@ -17,7 +18,9 @@ const CookieBanner: React.FC = () => {
     setShow(false);
   };
 
+  // Remember "decline" too, otherwise the banner pops up again on every visit.
   const decline = () => {
+    localStorage.setItem('hz_cookie', '0');
     setShow(false);
   };
 
@@ -25,7 +28,7 @@ const CookieBanner: React.FC = () => {
     <div className={`cookie ${show ? 'show' : ''}`}>
       <div className="cookie-text">
         We use cookies to enhance your experience. By continuing to visit this site you agree to our use of cookies.{' '}
-        <a href="#terms">Learn more</a>.
+        <Link to="/terms">Learn more</Link>.
       </div>
       <div className="cookie-btns">
         <button className="btn-cd" onClick={decline}>

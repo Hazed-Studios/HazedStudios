@@ -1,11 +1,13 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useCartStore, useNotificationStore } from '../context/store';
 import { supabase } from '../lib/supabase';
 import { track } from '@vercel/analytics/react';
 import { Link } from 'react-router-dom';
 
-import { calculateCartTotal, getBundleInfo, isPoloItem } from '../utils/cartUtils';
+import { calculateCartTotal, getBundleInfo, getPricedLines } from '../utils/cartUtils';
 import { getAttribution } from '../lib/attribution';
+import { invalidateProductsCache } from '../hooks/useProducts';
+import { trackMeta } from '../lib/pixel';
 
 const EGYPTIAN_GOVERNORATES = [
   "Cairo", "Giza", "Alexandria", "Aswan", "Asyut", "Beheira", "Beni Suef", "Dakahlia",
@@ -98,6 +100,8 @@ const Checkout: React.FC = () => {
     paymentMethod: 'COD',
   });
   const [isSubmitting, setIsSubmitting] = useState(false);
+  // Ref (not just state) so even two clicks in the same instant can't place two orders.
+  const submittingRef = useRef(false);
   const [orderSuccess, setOrderSuccess] = useState(false);
   const [completedOrderId, setCompletedOrderId] = useState<number | null>(null);
   const [completedOrderTotal, setCompletedOrderTotal] = useState<number | null>(null);
@@ -110,8 +114,22 @@ const Checkout: React.FC = () => {
   const discountAmount = discountApplied ? total * 0.10 : 0;
   const subtotalAfterDiscount = total - discountAmount;
 
-  const shippingCost = ['Cairo', 'Giza'].includes(formData.fgov) ? 80 : 100;
+  const govKey = formData.fgov.trim().toLowerCase();
+  const shippingCost = govKey === 'cairo' || govKey === 'giza' ? 80 : 100;
   const finalTotal = subtotalAfterDiscount + shippingCost;
+
+  // Meta Pixel: checkout started (once, when the page opens with items in the cart)
+  useEffect(() => {
+    if (cart.length === 0) return;
+    trackMeta('InitiateCheckout', {
+      content_ids: [...new Set(cart.map((i) => String(i.id)))],
+      content_type: 'product',
+      num_items: cart.reduce((n, i) => n + (i.quantity || 1), 0),
+      value: calculateCartTotal(cart),
+      currency: 'EGP',
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const handleApplyCoupon = (e: React.MouseEvent) => {
     e.preventDefault();
@@ -143,22 +161,28 @@ const Checkout: React.FC = () => {
 
   const submitOrder = async (e: React.FormEvent) => {
     e.preventDefault();
+    // Guard against double-clicks: the button is only disabled once
+    // isSubmitting is true, so set it before any await below.
+    if (submittingRef.current) return;
+
     const { fName, lName, fe, fp, fgov, fcity, fa, apt, paymentMethod } = formData;
-    const fn = `${fName} ${lName}`.trim();
-    const fullAddress = [fcity, fa, apt].filter(Boolean).join(', ');
+    const fn = `${fName.trim()} ${lName.trim()}`.trim();
+    const phone = fp.replace(/\s+/g, '');
+    const email = fe.trim();
+    const fullAddress = [fcity, fa, apt].map((v) => v.trim()).filter(Boolean).join(', ');
 
     setFieldErrors({});
     let hasError = false;
     const errors: { fp?: string; fe?: string } = {};
 
     const phoneRegex = /^01[0125][0-9]{8}$/;
-    if (fp && !phoneRegex.test(fp.trim())) {
+    if (phone && !phoneRegex.test(phone)) {
       errors.fp = 'Invalid 11-digit Egyptian number';
       hasError = true;
     }
 
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    if (fe && !emailRegex.test(fe.trim())) {
+    if (email && !emailRegex.test(email)) {
       errors.fe = 'Invalid email address format';
       hasError = true;
     }
@@ -168,8 +192,16 @@ const Checkout: React.FC = () => {
       return;
     }
 
-    if (!fName || !lName || !fp || !fgov || !fcity || !fa) {
+    if (!fName.trim() || !lName.trim() || !phone || !fgov || !fcity.trim() || !fa.trim()) {
       showNotif('Please fill all required fields', '#c0392b');
+      return;
+    }
+
+    // The governorate box allows free typing - make sure it's a real one,
+    // otherwise shipping cost and the courier zone would silently be wrong.
+    const governorate = EGYPTIAN_GOVERNORATES.find((g) => g.toLowerCase() === fgov.trim().toLowerCase());
+    if (!governorate) {
+      showNotif('Please choose your governorate from the list', '#c0392b');
       return;
     }
 
@@ -178,52 +210,61 @@ const Checkout: React.FC = () => {
       return;
     }
 
-    // Validate stock availability before creating anything
-    for (const item of cart) {
-      const qty = item.quantity || 1;
-      const { data: stockCheck, error: stockCheckErr } = await supabase
-        .from('product_stock')
-        .select('quantity')
-        .eq('product_id', item.id)
-        .eq('size', item.size)
-        .single();
-
-      if (stockCheckErr || !stockCheck) {
-        showNotif(`Unable to verify stock for ${item.name} (${item.size})`, '#c0392b');
-        return;
+    submittingRef.current = true;
+    setIsSubmitting(true);
+    try {
+      // Validate stock availability before creating anything
+      // (same product + size on several lines is summed up).
+      const needed = new Map<string, { id: number; size: string; name: string; qty: number }>();
+      for (const item of cart) {
+        const key = `${item.id}__${item.size}`;
+        const prev = needed.get(key);
+        needed.set(key, { id: item.id, size: item.size, name: item.name, qty: (prev?.qty || 0) + (item.quantity || 1) });
       }
 
-      if (stockCheck.quantity < qty) {
-        showNotif(
-          `Not enough in stock for ${item.name} (${item.size}) — please lower the quantity`,
-          '#c0392b'
-        );
-        return;
-      }
-    }
+      const stockResults = await Promise.all(
+        [...needed.values()].map(async (line) => {
+          const { data, error } = await supabase
+            .from('product_stock')
+            .select('quantity')
+            .eq('product_id', line.id)
+            .eq('size', line.size)
+            .single();
+          return { line, data, error };
+        })
+      );
 
-    // Construct the items array with bundle-adjusted unit prices so sum matches bundleTotal
-    const orderItems = cart.map(item => {
-      let unitPrice = item.price;
-      if (bundle.bundleDiscount > 0 && bundle.totalPoloQty > 0 && isPoloItem(item)) {
-        unitPrice = Math.round(bundle.bundleTotal / bundle.totalPoloQty);
+      for (const { line, data, error } of stockResults) {
+        if (error || !data) {
+          showNotif(`Unable to verify stock for ${line.name} (${line.size})`, '#c0392b');
+          return;
+        }
+        if (data.quantity < line.qty) {
+          showNotif(
+            data.quantity > 0
+              ? `Only ${data.quantity} left of ${line.name} (${line.size}) — please lower the quantity`
+              : `${line.name} (${line.size}) just sold out — please choose another size`,
+            '#c0392b'
+          );
+          return;
+        }
       }
-      return {
+
+      // Unit prices include the bundle deal AND the coupon, so the order
+      // saved in the database matches the total the customer was shown.
+      const orderItems = getPricedLines(cart, discountApplied ? 0.1 : 0).map(({ item, qty, unitPrice }) => ({
         id: item.id,
         size: item.size,
         color: item.color,
         price: unitPrice,
-        qty: item.quantity || 1
-      };
-    });
+        qty,
+      }));
 
-    setIsSubmitting(true);
-    try {
       const { data: response, error: rpcErr } = await supabase.rpc('process_secure_checkout', {
         p_name: fn,
-        p_phone: fp,
-        p_email: fe,
-        p_gov: fgov,
+        p_phone: phone,
+        p_email: email,
+        p_gov: governorate,
         p_address: fullAddress,
         p_items: orderItems,
         p_attribution: getAttribution()
@@ -244,7 +285,14 @@ const Checkout: React.FC = () => {
       try {
         const win = window as any;
         if (typeof win.fbq === 'function') {
-          win.fbq('track', 'Purchase', { value: finalTotal, currency: 'EGP' });
+          // eventID = order id, so a future server-side (Conversions API) event isn't double counted
+          trackMeta('Purchase', {
+            value: finalTotal,
+            currency: 'EGP',
+            content_ids: [...new Set(cart.map((i) => String(i.id)))],
+            content_type: 'product',
+            num_items: cart.reduce((n, i) => n + (i.quantity || 1), 0),
+          }, `order-${firstOrderId}`);
         }
         if (typeof win.ttq?.track === 'function') {
           win.ttq.track('CompletePayment', { value: finalTotal, currency: 'EGP' });
@@ -253,126 +301,96 @@ const Checkout: React.FC = () => {
         console.warn('Pixel tracking failed (non-critical):', pixelErr);
       }
 
-      // Send email to Store Owner via FormSubmit
-      if (fn) {
-        const productsSummary = cart.map(i => `${i.quantity || 1}x ${i.name}`).join(', ');
-        const sizesSummary = cart.map(i => i.size).join(', ');
-        const colorsSummary = cart.map(i => i.color || '-').join(', ');
+      // Notify the store, the customer and the courier in parallel.
+      // None of these may block or fail the order itself - it's already saved.
+      // keepalive lets the requests finish even if the customer closes the tab.
+      const apiBase = import.meta.env.PROD ? '' : (import.meta.env.VITE_APP_URL || 'http://localhost:5000');
+      const productsSummary = cart.map(i => `${i.quantity || 1}x ${i.name}`).join(', ');
+      const sizesSummary = cart.map(i => i.size).join(', ');
+      const colorsSummary = cart.map(i => i.color || '-').join(', ');
 
+      const postJson = async (label: string, url: string, body: unknown, headers: Record<string, string> = {}) => {
         try {
-          const payload = {
-            Order_ID: firstOrderId,
-            Customer_Name: fn,
-            Customer_Email: fe,
-            Phone: fp,
-            Governorate: fgov,
-            Address: fullAddress,
-            Products: productsSummary,
-            Sizes: sizesSummary,
-            Colors: colorsSummary,
-            Total: `${finalTotal} EGP`,
-            Payment_Method: paymentMethod
-          };
-
-          const emailUrl = import.meta.env.PROD 
-            ? '/api/purchase-email'
-            : `${import.meta.env.VITE_APP_URL || 'http://localhost:5000'}/api/purchase-email`;
-
-          const emailRes = await fetch(emailUrl, {
+          const res = await fetch(url, {
             method: 'POST',
-            headers: {
-              'Content-Type': 'application/json'
-            },
-            body: JSON.stringify(payload)
+            keepalive: true,
+            headers: { 'Content-Type': 'application/json', ...headers },
+            body: JSON.stringify(body),
           });
-
-          if (!emailRes.ok) {
-            const errText = await emailRes.text();
-            console.error('Store email error response:', errText);
-          }
-        } catch (e: any) {
-          console.error('Store email send failed:', e.message);
+          if (!res.ok) console.error(`${label} failed:`, await res.text());
+        } catch (err) {
+          console.error(`${label} failed:`, err instanceof Error ? err.message : err);
         }
-      }
+      };
 
-      // Send email to Customer via Edge Function (fire and forget)
-      if (fe) {
-        const productsSummary = cart.map(i => `${i.quantity || 1}x ${i.name}`).join(', ');
-        const sizesSummary = cart.map(i => i.size).join(', ');
-        try {
-          const customerEmailRes = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/admin-data`, {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              Authorization: `Bearer ${import.meta.env.VITE_SUPABASE_ANON_KEY}`,
-            },
-            body: JSON.stringify({
+      const notifications: Promise<void>[] = [
+        // Email to the store owner
+        postJson('Store email', `${apiBase}/api/purchase-email`, {
+          Order_ID: firstOrderId,
+          Customer_Name: fn,
+          Customer_Email: email,
+          Phone: phone,
+          Governorate: governorate,
+          Address: fullAddress,
+          Products: productsSummary,
+          Sizes: sizesSummary,
+          Colors: colorsSummary,
+          Total: `${finalTotal} EGP`,
+          Payment_Method: paymentMethod,
+        }),
+        // Shipment at Flottex
+        postJson('Flottex shipment', `${apiBase}/api/shipping/flottex`, {
+          customerName: fn,
+          phone,
+          address: fullAddress,
+          governorate,
+          products: cart.map(i => `${i.quantity || 1}x ${i.name} (${i.size})`).join(', '),
+          orderId: firstOrderId,
+          price: finalTotal,
+          paymentMethod,
+        }),
+      ];
+
+      // Confirmation email to the customer (Supabase Edge Function)
+      if (email) {
+        notifications.push(
+          postJson(
+            'Customer email',
+            `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/admin-data`,
+            {
               action: 'sendConfirmation',
               payload: {
-                customerEmail: fe,
+                customerEmail: email,
                 customerName: fn,
                 product: productsSummary,
                 size: sizesSummary,
                 address: fullAddress,
-                gov: fgov,
+                gov: governorate,
                 price: finalTotal,
                 shippingCost: shippingCost,
                 orderId: firstOrderId,
                 paymentMethod: paymentMethod,
               },
-            }),
-          });
-          if (!customerEmailRes.ok) {
-            const errText = await customerEmailRes.text();
-            console.error('Customer email error response:', errText);
-          }
-        } catch (e: any) {
-          console.error('Customer email send failed:', e.message);
-        }
+            },
+            { Authorization: `Bearer ${import.meta.env.VITE_SUPABASE_ANON_KEY}` }
+          )
+        );
       }
 
-      // Send Shipping Order to Flottex (via local backend)
-      try {
-        const productsSummary = cart.map(i => `${i.quantity || 1}x ${i.name} (${i.size})`).join(', ');
-        // Use relative path '/api/...' in production for Vercel Serverless Functions, 
-        // fallback to local Express server for local development testing.
-        const flottexUrl = import.meta.env.PROD
-          ? '/api/shipping/flottex'
-          : `${import.meta.env.VITE_APP_URL || 'http://localhost:5000'}/api/shipping/flottex`;
-
-        const shippingRes = await fetch(flottexUrl, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({
-            customerName: fn,
-            phone: fp,
-            address: fullAddress,
-            governorate: fgov,
-            products: productsSummary,
-            orderId: firstOrderId,
-            price: finalTotal,
-            paymentMethod: formData.paymentMethod
-          }),
-        });
-
-        if (!shippingRes.ok) {
-          console.error('Failed to create Flottex shipment:', await shippingRes.text());
-        }
-      } catch (err: any) {
-        console.error('Flottex API integration error:', err.message);
-      }
+      await Promise.allSettled(notifications);
 
       setCompletedOrderId(firstOrderId);
       setCompletedOrderTotal(finalTotal);
       setOrderSuccess(true);
       track('Purchase');
+      invalidateProductsCache();
       clearCart();
-    } catch (err: any) {
-      showNotif(`Order failed: ${err.message || 'please try again'}`, '#c0392b');
-      console.error('Order error:', err.message);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : '';
+      showNotif(`Order failed: ${message || 'please try again'}`, '#c0392b');
+      console.error('Order error:', message);
     } finally {
+      submittingRef.current = false;
       setIsSubmitting(false);
     }
   };

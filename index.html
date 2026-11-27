@@ -4,7 +4,20 @@
     <meta charset="UTF-8" />
     <link rel="icon" type="image/png" href="/images/logo.png" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Hazed Studios</title>
+    <title>Hazed Studios — Linen Shirts, Cairo</title>
+    <meta name="description" content="HAZED.STUDIOS — premium linen shirts made in Cairo. Natural Linen and Baby Blue. Cash on delivery &amp; InstaPay, delivery across Egypt." />
+    <meta name="theme-color" content="#faf6f0" />
+    <link rel="apple-touch-icon" href="/images/logo.png" />
+
+    <!-- Link previews on WhatsApp / Instagram / Facebook -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="HAZED.STUDIOS" />
+    <meta property="og:title" content="HAZED.STUDIOS — Through The Haze, Elegance Remains" />
+    <meta property="og:description" content="Premium linen shirts made in Cairo. Cash on delivery &amp; InstaPay across Egypt." />
+    <meta property="og:image" content="/images/opt/og.jpg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
     
     <!-- Prevent aggressive caching on mobile browsers -->
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
@@ -12,7 +25,7 @@
     <meta http-equiv="Expires" content="0" />
     
     <!-- Preload Splash Logo for instant rendering -->
-    <link rel="preload" as="image" href="/images/logo.png" />
+    <link rel="preload" as="image" href="/images/logo.png" fetchpriority="high" />
     
     <!-- Preconnect to Google Fonts for performance -->
     <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -25,16 +38,17 @@
     <!-- Meta (Facebook/Instagram) Pixel - only activates once you set
          VITE_META_PIXEL_ID in your environment variables -->
     <script>
-      !function(f,b,e,v,n,t,s)
-      {if(f.fbq)return;n=f.fbq=function(){n.callMethod?
-      n.callMethod.apply(n,arguments):n.queue.push(arguments)};
-      if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';
-      n.queue=[];t=b.createElement(e);t.async=!0;
-      t.src=v;s=b.getElementsByTagName(e)[0];
-      s.parentNode.insertBefore(t,s)}(window, document,'script',
-      'https://connect.facebook.net/en_US/fbevents.js');
       var HZ_META_PIXEL_ID = '%VITE_META_PIXEL_ID%';
+      // Only download Facebook's script once a real Pixel ID is configured.
       if (HZ_META_PIXEL_ID && HZ_META_PIXEL_ID.indexOf('VITE_') === -1) {
+        !function(f,b,e,v,n,t,s)
+        {if(f.fbq)return;n=f.fbq=function(){n.callMethod?
+        n.callMethod.apply(n,arguments):n.queue.push(arguments)};
+        if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';
+        n.queue=[];t=b.createElement(e);t.async=!0;
+        t.src=v;s=b.getElementsByTagName(e)[0];
+        s.parentNode.insertBefore(t,s)}(window, document,'script',
+        'https://connect.facebook.net/en_US/fbevents.js');
         fbq('init', HZ_META_PIXEL_ID);
         fbq('track', 'PageView');
       }
@@ -53,6 +67,9 @@
     </script>
   </head>
   <body>
+    <!-- Meta Pixel for visitors with JavaScript off -->
+    <noscript><img height="1" width="1" style="display:none" alt=""
+      src="https://www.facebook.com/tr?id=%VITE_META_PIXEL_ID%&ev=PageView&noscript=1" /></noscript>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

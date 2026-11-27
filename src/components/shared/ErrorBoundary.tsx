@@ -23,11 +23,13 @@ class ErrorBoundary extends Component<Props, State> {
     
     // Automatically reload the page if it's a chunk loading error
     // This happens when a new deployment invalidates old cached chunks
-    if (
+    // Only once per session, so a genuinely missing file can't cause an endless reload loop.
+    const isChunkError =
       error.name === 'ChunkLoadError' ||
-      error.message.includes('Failed to fetch dynamically imported module') ||
-      error.message.includes('dynamically imported module')
-    ) {
+      error.message.includes('dynamically imported module') ||
+      error.message.includes('Importing a module script failed');
+    if (isChunkError && !sessionStorage.getItem('hz_chunk_reload')) {
+      sessionStorage.setItem('hz_chunk_reload', '1');
       window.location.reload();
     }
   }
