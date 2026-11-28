@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useCartStore } from '../../context/store';
 import { Search, ShoppingBag } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 
 interface NavbarProps {
   onOpenCart: () => void;
@@ -15,6 +15,9 @@ const Navbar: React.FC<NavbarProps> = ({ onOpenCart, onOpenSearch }) => {
   const [scrolled, setScrolled] = useState(false);
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  // On the home page the nav floats over the dark hero photo, so it switches
+  // to light text and a white logo until the visitor scrolls.
+  const overHero = useLocation().pathname === '/' && !scrolled;
 
   useEffect(() => {
     const handleScroll = () => {
@@ -37,7 +40,7 @@ const Navbar: React.FC<NavbarProps> = ({ onOpenCart, onOpenSearch }) => {
   }, [mobileMenuOpen]);
 
   return (
-    <nav style={{
+    <nav className={overHero ? 'nav-over-hero' : undefined} style={{
       borderBottom: scrolled ? '1px solid var(--bd)' : 'none',
       backgroundColor: scrolled ? 'var(--bg)' : 'transparent',
       transition: 'background-color 0.3s ease, border-bottom 0.3s ease'

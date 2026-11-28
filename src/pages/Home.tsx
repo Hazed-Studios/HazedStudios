@@ -1,5 +1,8 @@
 import React, { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
+import { ArrowRight } from 'lucide-react';
+import { useProducts } from '../hooks/useProducts';
+import ProductCard from '../components/product/ProductCard';
 
 interface HomeProps {
   onOpenCart: () => void;
@@ -21,6 +24,7 @@ const heroImageUrl = `${import.meta.env.BASE_URL}images/opt/hero.webp`;
 
 const Home: React.FC<HomeProps> = () => {
   const navigate = useNavigate();
+  const { products } = useProducts();
   const [imgLoaded, setImgLoaded] = useState(false);
 
   useEffect(() => {
@@ -37,14 +41,19 @@ const Home: React.FC<HomeProps> = () => {
     <div className="home-wrapper">
       {!imgLoaded && <PageLoader />}
       <section className="hero" style={{ backgroundImage: `url('${heroImageUrl}')`, opacity: imgLoaded ? 1 : 0, transition: 'opacity 0.8s ease' }}>
-        {/* Button sits in the lower part of the photo so it never covers the models' faces */}
-        <div className="hero-content" style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'flex-end', paddingBottom: 'clamp(48px, 12vh, 140px)', zIndex: 10 }}>
-          <button
-            className="hero-btn"
-            onClick={() => navigate('/shop')}
-          >
-            <span>Shop Now</span>
-          </button>
+        {/* Soft dark gradients top (behind the light nav) and bottom (behind the copy) */}
+        <div className="hx-scrim" aria-hidden="true" />
+        <div className="hx-copy">
+          <span className="hx-kicker">Collection 01 · Premium Linen</span>
+          <h1 className="hx-title">The Linen Edit</h1>
+          <p className="hx-sub">Breathable linen shirts, designed in Cairo.</p>
+          <div className="hx-actions">
+            <button className="hx-btn" onClick={() => navigate('/shop')}>
+              <span>Shop the Collection</span>
+              <ArrowRight size={16} strokeWidth={1.5} className="hx-btn-arrow" />
+            </button>
+            <Link to="/lookbook" className="hx-link">View Lookbook</Link>
+          </div>
         </div>
       </section>
 
@@ -57,6 +66,50 @@ const Home: React.FC<HomeProps> = () => {
           ))}
         </div>
       </div>
+
+      {/* Featured products */}
+      <section className="hs-section">
+        <div className="hs-head">
+          <span className="hs-kicker">The Collection</span>
+          <h2 className="hs-title">Polo Linen Shirts</h2>
+          <Link to="/shop" className="hs-more">View all <ArrowRight size={14} strokeWidth={1.5} /></Link>
+        </div>
+        <div className="hs-grid">
+          {products.map((product) => (
+            <ProductCard key={product.id} product={product} onClick={(p) => navigate(`/product/${p.id}`)} />
+          ))}
+        </div>
+      </section>
+
+      {/* Brand story */}
+      <section className="hs-story">
+        <div className="hs-story-img">
+          <img src={`${import.meta.env.BASE_URL}images/opt/4N-v2.webp`} alt="Natural Linen shirt styled with a bag" loading="lazy" />
+        </div>
+        <div className="hs-story-copy">
+          <span className="hs-kicker">Hazed Studios</span>
+          <h2 className="hs-title">Through the haze,<br />elegance remains.</h2>
+          <p>
+            Premium linen that breathes through warm Cairo days, softens with every wear, and pairs as easily with
+            tailored trousers as with denim.
+          </p>
+          <Link to="/lookbook" className="hs-cta">Explore the Lookbook <ArrowRight size={14} strokeWidth={1.5} /></Link>
+        </div>
+      </section>
+
+      {/* Bundle offer */}
+      <section className="hs-offer">
+        <span className="hs-kicker">Bundle &amp; Save</span>
+        <div className="hs-offer-tiers">
+          <div><strong>2 shirts</strong><span>1,200 EGP</span></div>
+          <div className="hs-offer-sep" aria-hidden="true" />
+          <div><strong>3 shirts</strong><span>1,650 EGP</span></div>
+        </div>
+        <button className="hx-btn hx-btn--dark" onClick={() => navigate('/shop')}>
+          <span>Build Your Bundle</span>
+          <ArrowRight size={16} strokeWidth={1.5} className="hx-btn-arrow" />
+        </button>
+      </section>
     </div>
   );
 };
