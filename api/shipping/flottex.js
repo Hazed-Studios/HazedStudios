@@ -1,4 +1,5 @@
 import { claimJob, clip, rateLimited, releaseJob, verifyRecentOrder } from '../_lib/security.js';
+import { savedOrderTotal } from '../_lib/pricing.js';
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') {
@@ -34,6 +35,22 @@ export default async function handler(req, res) {
     return res.status(check.status).json({ error: check.error });
   }
 
+  // The amount the courier collects comes from the saved order, never from the
+  // browser (otherwise anyone could place an order and have 1 EGP collected).
+  let amount = price;
+  try {
+    const saved = await savedOrderTotal(orderId, body.coupon);
+    if (saved !== null) {
+      if (Math.abs(saved - price) > 0.5) {
+        console.warn(`[security] order ${Number(orderId)}: browser sent ${price}, collecting ${saved}`);
+      }
+      amount = saved;
+    }
+  } catch (err) {
+    console.error(`Could not price order ${Number(orderId)} - create its shipment manually:`, err);
+    return res.status(502).json({ error: 'Could not verify the order total' });
+  }
+
   // One (paid) shipment per order, even if the request is repeated.
   const job = Number(orderId) > 0 ? `flottex:${Number(orderId)}` : null;
   if (job && !claimJob(job)) {
@@ -46,7 +63,7 @@ export default async function handler(req, res) {
 
   // If the customer pays with InstaPay, the shipping company should collect 0 EGP (Prepaid)
   const isPrepaid = paymentMethod === 'InstaPay';
-  const finalCodAmount = isPrepaid ? 0 : price;
+  const finalCodAmount = isPrepaid ? 0 : amount;
   const flottexPaymentTypeCode = isPrepaid ? "CASH" : "COLC";
 
   try {

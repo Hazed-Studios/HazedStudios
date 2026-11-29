@@ -337,6 +337,7 @@ const Checkout: React.FC = () => {
           Colors: colorsSummary,
           Total: `${finalTotal} EGP`,
           Payment_Method: paymentMethod,
+          Coupon: discountApplied ? 'HS10' : '',
         }),
         // Shipment at Flottex
         postJson('Flottex shipment', `${apiBase}/api/shipping/flottex`, {
@@ -348,6 +349,7 @@ const Checkout: React.FC = () => {
           orderId: firstOrderId,
           price: finalTotal,
           paymentMethod,
+          coupon: discountApplied ? 'HS10' : '',
         }),
       ];
 

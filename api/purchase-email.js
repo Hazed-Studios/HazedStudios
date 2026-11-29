@@ -1,5 +1,6 @@
 import nodemailer from 'nodemailer';
 import { claimJob, cleanHeader, clip, escapeHtml, isEmail, rateLimited, releaseJob, verifyRecentOrder } from './_lib/security.js';
+import { savedOrderTotal } from './_lib/pricing.js';
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') {
@@ -18,7 +19,7 @@ export default async function handler(req, res) {
   const products = clip(body.Products, 1000);
   const sizes = clip(body.Sizes, 300);
   const colors = clip(body.Colors, 300);
-  const total = clip(body.Total, 40);
+  let total = clip(body.Total, 40);
   const paymentMethod = clip(body.Payment_Method, 30);
 
   if (!customerName || !products) {
@@ -29,6 +30,17 @@ export default async function handler(req, res) {
   const check = await verifyRecentOrder(orderId, phone);
   if (!check.ok) {
     return res.status(check.status).json({ error: check.error });
+  }
+
+  // Show the real total; if it can't be worked out the email still goes out.
+  try {
+    const saved = await savedOrderTotal(orderId, body.Coupon);
+    if (saved !== null) {
+      total = parseFloat(total) === saved ? `${saved} EGP` : `${saved} EGP (website showed: ${total || '-'})`;
+    }
+  } catch (err) {
+    console.error(`Could not price order ${Number(orderId)} for the email:`, err);
+    total = `${total} (not verified)`;
   }
 
   // One email per order, even if the request is repeated.
