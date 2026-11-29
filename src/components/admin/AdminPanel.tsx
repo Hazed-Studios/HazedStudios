@@ -224,7 +224,7 @@ const AdminPanel: React.FC = () => {
   const handleBulkDeleteOrders = async () => {
     if (selectedOrders.size === 0) return;
     setConfirmConfig({
-      message: `Are you sure you want to delete ${selectedOrders.size} order line${selectedOrders.size > 1 ? 's' : ''}? The pieces are not put back in stock.`,
+      message: `Are you sure you want to delete ${selectedOrders.size} order line${selectedOrders.size > 1 ? 's' : ''}? Deleting doesn't put the pieces back in stock: set the order to Cancelled first if you want them back.`,
       onConfirm: async () => {
         setConfirmConfig(null);
         setIsDeleting(true);
@@ -736,6 +736,8 @@ const AdminPanel: React.FC = () => {
                               value={o.status}
                               onChange={async (val) => {
                                 await updateOrderStatus(o.id, val);
+                                // Cancelling returns the pieces to stock (database trigger).
+                                await loadProducts();
                               }}
                               options={['Pending', 'Confirmed', 'Shipped', 'Delivered', 'Cancelled']}
                             />

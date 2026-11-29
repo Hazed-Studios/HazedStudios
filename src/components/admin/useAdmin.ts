@@ -16,6 +16,12 @@ import type {
   CustomerStats,
 } from './admin.config';
 
+/** Database errors are plain objects with a message, not Error instances. */
+function errText(err: unknown, fallback: string): string {
+  const message = (err as { message?: unknown } | null)?.message;
+  return typeof message === 'string' && message ? message : fallback;
+}
+
 // ===== USEADMINSERVICE =====
 export function useAdminService(supabase: SupabaseClient | null) {
   const [service, setService] = useState<AdminService | null>(null);
@@ -34,7 +40,7 @@ export function useAdminService(supabase: SupabaseClient | null) {
       setService(adminService);
       setError(null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to initialize admin service');
+      setError(errText(err, 'Failed to initialize admin service'));
     } finally {
       setLoading(false);
     }
@@ -59,7 +65,7 @@ export function useOrders(service: AdminService | null) {
       setLoaded(true);
       setError(null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load orders');
+      setError(errText(err, 'Failed to load orders'));
     } finally {
       setLoading(false);
     }
@@ -76,7 +82,7 @@ export function useOrders(service: AdminService | null) {
         await service.updateOrderStatus(orderId, status);
         await loadOrders();
       } catch (err) {
-        setError(err instanceof Error ? err.message : 'Failed to update order');
+        setError(errText(err, 'Failed to update order'));
       }
     },
     [service, loadOrders]
@@ -89,7 +95,7 @@ export function useOrders(service: AdminService | null) {
         await service.deleteOrder(orderId);
         await loadOrders();
       } catch (err) {
-        setError(err instanceof Error ? err.message : 'Failed to delete order');
+        setError(errText(err, 'Failed to delete order'));
       }
     },
     [service, loadOrders]
@@ -102,7 +108,7 @@ export function useOrders(service: AdminService | null) {
         await service.duplicateOrder(orderId);
         await loadOrders();
       } catch (err) {
-        setError(err instanceof Error ? err.message : 'Failed to duplicate order');
+        setError(errText(err, 'Failed to duplicate order'));
       }
     },
     [service, loadOrders]
@@ -136,7 +142,7 @@ export function useCustomers(service: AdminService | null) {
       setLoaded(true);
       setError(null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load customers');
+      setError(errText(err, 'Failed to load customers'));
     } finally {
       setLoading(false);
     }
@@ -166,7 +172,7 @@ export function useCustomers(service: AdminService | null) {
         await service.deleteCustomer(customerId);
         await loadCustomers();
       } catch (err) {
-        setError(err instanceof Error ? err.message : 'Failed to delete customer');
+        setError(errText(err, 'Failed to delete customer'));
       }
     },
     [service, loadCustomers]
@@ -213,7 +219,7 @@ export function useProducts(service: AdminService | null) {
       setLoaded(true);
       setError(null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load products');
+      setError(errText(err, 'Failed to load products'));
     } finally {
       setLoading(false);
     }
@@ -244,7 +250,7 @@ export function useProducts(service: AdminService | null) {
         await service.updateProduct(productId, updates);
         await loadProducts();
       } catch (err) {
-        setError(err instanceof Error ? err.message : 'Failed to update product');
+        setError(errText(err, 'Failed to update product'));
       }
     },
     [service, loadProducts]
@@ -257,7 +263,7 @@ export function useProducts(service: AdminService | null) {
         await service.updateStock(productId, quantity, sizeStock);
         await loadProducts();
       } catch (err) {
-        setError(err instanceof Error ? err.message : 'Failed to update stock');
+        setError(errText(err, 'Failed to update stock'));
       }
     },
     [service, loadProducts]
@@ -270,7 +276,7 @@ export function useProducts(service: AdminService | null) {
         await service.deleteProduct(productId);
         await loadProducts();
       } catch (err) {
-        setError(err instanceof Error ? err.message : 'Failed to delete product');
+        setError(errText(err, 'Failed to delete product'));
       }
     },
     [service, loadProducts]
@@ -319,7 +325,7 @@ export function useWaitlist(service: AdminService | null) {
       setLoaded(true);
       setError(null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load waitlist');
+      setError(errText(err, 'Failed to load waitlist'));
     } finally {
       setLoading(false);
     }
@@ -336,7 +342,7 @@ export function useWaitlist(service: AdminService | null) {
         await service.deleteWaitlistEntry(id);
         await loadWaitlist();
       } catch (err) {
-        setError(err instanceof Error ? err.message : 'Failed to delete waitlist entry');
+        setError(errText(err, 'Failed to delete waitlist entry'));
       }
     },
     [service, loadWaitlist]
@@ -375,7 +381,7 @@ export function useAnalytics(service: AdminService | null) {
       setReport(data);
       setError(null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to generate report');
+      setError(errText(err, 'Failed to generate report'));
     } finally {
       setLoading(false);
     }
@@ -389,7 +395,7 @@ export function useAnalytics(service: AdminService | null) {
       setProductStats(data);
       setError(null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to get product stats');
+      setError(errText(err, 'Failed to get product stats'));
     } finally {
       setLoading(false);
     }
@@ -441,7 +447,7 @@ export function useAnalytics(service: AdminService | null) {
       setWebError(null);
     } catch (err) {
       console.error('Failed to fetch web analytics:', err);
-      setWebError(err instanceof Error ? err.message : 'Failed to load');
+      setWebError(errText(err, 'Failed to load'));
     }
   }, []);
 
