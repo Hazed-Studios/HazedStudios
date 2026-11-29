@@ -31,20 +31,33 @@ export class AdminService {
     this.supabase = supabase;
   }
 
+  // Supabase returns at most 1000 rows per request; without this, totals would
+  // quietly stop growing at 1000 orders.
+  private async fetchAll(page: (from: number, to: number) => PromiseLike<{ data: any[] | null; error: any }>): Promise<any[]> {
+    const SIZE = 1000;
+    const rows: any[] = [];
+    for (let from = 0; ; from += SIZE) {
+      const { data, error } = await page(from, from + SIZE - 1);
+      if (error) throw error;
+      rows.push(...(data || []));
+      if (!data || data.length < SIZE) return rows;
+    }
+  }
+
   // ===== ORDER OPERATIONS =====
 
   async getAllOrders(limit?: number, offset: number = 0): Promise<Order[]> {
     try {
-      let query = this.supabase
-        .from(TABLES.ORDERS)
-        .select('*, customers(*), products(*)')
-        .order('created_at', { ascending: false });
+      const query = () =>
+        this.supabase
+          .from(TABLES.ORDERS)
+          .select('*, customers(*), products(*)')
+          .order('created_at', { ascending: false })
+          .order('id', { ascending: false });
 
-      if (limit) {
-        query = query.range(offset, offset + limit - 1);
-      }
+      if (!limit) return await this.fetchAll((from, to) => query().range(from, to));
 
-      const { data, error } = await query;
+      const { data, error } = await query().range(offset, offset + limit - 1);
       if (error) throw error;
       return data || [];
     } catch (e) {
@@ -143,6 +156,8 @@ export class AdminService {
         .select('*, customers(*), products(*)');
 
       if (error) throw error;
+      // Blocked by the database rules = no error but nothing saved either.
+      if (!data?.length) throw new Error('The change was not saved. Please log in again.');
       this.clearCache('orders');
       return data[0];
     } catch (e) {
@@ -157,12 +172,14 @@ export class AdminService {
 
   async deleteOrder(orderId: number): Promise<boolean> {
     try {
-      const { error } = await this.supabase
+      const { data, error } = await this.supabase
         .from(TABLES.ORDERS)
         .delete()
-        .eq('id', orderId);
+        .eq('id', orderId)
+        .select('id');
 
       if (error) throw error;
+      if (!data?.length) throw new Error('The order was not deleted. Please log in again.');
       this.clearCache('orders');
       return true;
     } catch (e) {
@@ -198,16 +215,16 @@ export class AdminService {
 
   async getAllCustomers(limit?: number, offset: number = 0): Promise<Customer[]> {
     try {
-      let query = this.supabase
-        .from(TABLES.CUSTOMERS)
-        .select('*')
-        .order('created_at', { ascending: false });
+      const query = () =>
+        this.supabase
+          .from(TABLES.CUSTOMERS)
+          .select('*')
+          .order('created_at', { ascending: false })
+          .order('id', { ascending: false });
 
-      if (limit) {
-        query = query.range(offset, offset + limit - 1);
-      }
+      if (!limit) return await this.fetchAll((from, to) => query().range(from, to));
 
-      const { data, error } = await query;
+      const { data, error } = await query().range(offset, offset + limit - 1);
       if (error) throw error;
       return data || [];
     } catch (e) {
@@ -287,15 +304,18 @@ export class AdminService {
   async deleteCustomer(customerId: number): Promise<boolean> {
     try {
       // Delete associated orders first
-      await this.supabase.from(TABLES.ORDERS).delete().eq('customer_id', customerId);
+      const { error: ordersError } = await this.supabase.from(TABLES.ORDERS).delete().eq('customer_id', customerId);
+      if (ordersError) throw ordersError;
 
       // Then delete customer
-      const { error } = await this.supabase
+      const { data, error } = await this.supabase
         .from(TABLES.CUSTOMERS)
         .delete()
-        .eq('id', customerId);
+        .eq('id', customerId)
+        .select('id');
 
       if (error) throw error;
+      if (!data?.length) throw new Error('The customer was not deleted. Please log in again.');
       this.clearCache('customers');
       return true;
     } catch (e) {

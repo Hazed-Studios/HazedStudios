@@ -43,12 +43,14 @@ export default async function handler(req, res) {
   }
 
   try {
+    const errors = {};
     const fetchVercel = async (endpoint, query = '', type = 'visits') => {
-      // Fetch data for the last 30 days
-      const sinceDate = new Date();
-      sinceDate.setDate(sinceDate.getDate() - 30);
-      const since = sinceDate.toISOString();
-      const until = new Date().toISOString();
+      // Last 30 days including today. Whole UTC days: Vercel rounds the end of
+      // "count" down to midnight, which would leave today out of the totals.
+      const day = 24 * 60 * 60 * 1000;
+      const tomorrow = (Math.floor(Date.now() / day) + 1) * day;
+      const since = new Date(tomorrow - 30 * day).toISOString();
+      const until = new Date(tomorrow).toISOString();
       
       let q = `since=${encodeURIComponent(since)}&until=${encodeURIComponent(until)}`;
       if (query) q += `&${query}`;
@@ -58,8 +60,13 @@ export default async function handler(req, res) {
           'Authorization': `Bearer ${process.env.VERCEL_TOKEN}`
         }
       });
-      const dataRes = await response.json();
-      return dataRes.data || (dataRes.error ? [] : dataRes);
+      const dataRes = await response.json().catch(() => ({}));
+      if (!response.ok || !dataRes.data) {
+        const part = /by=(\w+)/.exec(query)?.[1] || endpoint;
+        errors[part] = response.status === 402 ? 'Needs the Vercel Pro plan' : `Vercel error ${response.status}`;
+        return null;
+      }
+      return dataRes.data;
     };
 
     const [
@@ -91,7 +98,8 @@ export default async function handler(req, res) {
         devices: deviceData,
         browsers: browserData,
         os: osData,
-        events: eventsData
+        events: eventsData,
+        errors
       }
     });
   } catch (err) {

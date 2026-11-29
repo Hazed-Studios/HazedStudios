@@ -282,15 +282,17 @@ export const exporters = {
         headers.map((header) => {
           const value = item[header];
           if (value === null || value === undefined) return '';
-          if (typeof value === 'object') return JSON.stringify(value);
-          return String(value).replace(/"/g, '""');
+          const text = typeof value === 'object' ? JSON.stringify(value) : String(value);
+          // A customer name like "=HYPERLINK(...)" must stay text in Excel.
+          const safe = typeof value === 'string' && /^[=+\-@\t\r]/.test(text) && !/^\+[\d ]+$/.test(text) ? `'${text}` : text;
+          return safe.replace(/"/g, '""');
         })
       ),
     ];
 
     const csv = rows.map((row) => row.map((cell) => `"${cell}"`).join(',')).join('\n');
 
-    this.download(csv, filename, 'text/csv;charset=utf-8');
+    this.download('\uFEFF' + csv, filename, 'text/csv;charset=utf-8'); // BOM: Excel reads Arabic correctly
   },
 
   toJSON<T>(data: T[], filename: string = 'export.json'): void {

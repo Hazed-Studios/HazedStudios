@@ -47,6 +47,7 @@ export function useAdminService(supabase: SupabaseClient | null) {
 export function useOrders(service: AdminService | null) {
   const [orders, setOrders] = useState<Order[]>([]);
   const [loading, setLoading] = useState(false);
+  const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const loadOrders = useCallback(async () => {
@@ -55,6 +56,7 @@ export function useOrders(service: AdminService | null) {
     try {
       const data = await service.getAllOrders();
       setOrders(data);
+      setLoaded(true);
       setError(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load orders');
@@ -109,6 +111,7 @@ export function useOrders(service: AdminService | null) {
   return {
     orders,
     loading,
+    loaded,
     error,
     loadOrders,
     updateOrderStatus,
@@ -121,6 +124,7 @@ export function useOrders(service: AdminService | null) {
 export function useCustomers(service: AdminService | null) {
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [loading, setLoading] = useState(false);
+  const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const loadCustomers = useCallback(async () => {
@@ -129,6 +133,7 @@ export function useCustomers(service: AdminService | null) {
     try {
       const data = await service.getAllCustomers();
       setCustomers(data);
+      setLoaded(true);
       setError(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load customers');
@@ -183,6 +188,7 @@ export function useCustomers(service: AdminService | null) {
   return {
     customers,
     loading,
+    loaded,
     error,
     loadCustomers,
     createCustomer,
@@ -195,6 +201,7 @@ export function useCustomers(service: AdminService | null) {
 export function useProducts(service: AdminService | null) {
   const [products, setProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(false);
+  const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const loadProducts = useCallback(async () => {
@@ -203,6 +210,7 @@ export function useProducts(service: AdminService | null) {
     try {
       const data = await service.getAllProducts();
       setProducts(data);
+      setLoaded(true);
       setError(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load products');
@@ -284,6 +292,7 @@ export function useProducts(service: AdminService | null) {
   return {
     products,
     loading,
+    loaded,
     error,
     loadProducts,
     createProduct,
@@ -298,6 +307,7 @@ export function useProducts(service: AdminService | null) {
 export function useWaitlist(service: AdminService | null) {
   const [waitlist, setWaitlist] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
+  const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const loadWaitlist = useCallback(async () => {
@@ -306,6 +316,7 @@ export function useWaitlist(service: AdminService | null) {
     try {
       const data = await service.getAllWaitlist();
       setWaitlist(data);
+      setLoaded(true);
       setError(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load waitlist');
@@ -331,25 +342,28 @@ export function useWaitlist(service: AdminService | null) {
     [service, loadWaitlist]
   );
 
-  return { waitlist, loading, error, loadWaitlist, deleteWaitlistEntry };
+  return { waitlist, loading, loaded, error, loadWaitlist, deleteWaitlistEntry };
 }
 
 // ===== USEANALYTICS =====
+/** A part is null when Vercel didn't return it (so it's unknown, not zero). */
 export interface DetailedWebAnalytics {
-  count: { pageviews: number; visitors: number };
-  countries: any[];
-  referrers: any[];
-  pages: any[];
-  devices: any[];
-  browsers: any[];
-  os: any[];
-  events: any[];
+  count: { pageviews: number; visitors: number } | null;
+  countries: any[] | null;
+  referrers: any[] | null;
+  pages: any[] | null;
+  devices: any[] | null;
+  browsers: any[] | null;
+  os: any[] | null;
+  events: any[] | null;
+  errors?: Record<string, string>;
 }
 
 export function useAnalytics(service: AdminService | null) {
   const [report, setReport] = useState<FinanceReport | null>(null);
   const [productStats, setProductStats] = useState<ProductStats[]>([]);
   const [webAnalytics, setWebAnalytics] = useState<DetailedWebAnalytics | null>(null);
+  const [webError, setWebError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -422,24 +436,24 @@ export function useAnalytics(service: AdminService | null) {
         },
       });
       const resData = await res.json();
-      if (resData.data) {
-        setWebAnalytics(resData.data);
-      }
+      if (!res.ok || !resData.data) throw new Error(resData.error || `Request failed (${res.status})`);
+      setWebAnalytics(resData.data);
+      setWebError(null);
     } catch (err) {
       console.error('Failed to fetch web analytics:', err);
+      setWebError(err instanceof Error ? err.message : 'Failed to load');
     }
   }, []);
 
   useEffect(() => {
-    generateFinanceReport();
-    getSalesByProduct();
     fetchWebAnalytics();
-  }, [generateFinanceReport, getSalesByProduct, fetchWebAnalytics]);
+  }, [fetchWebAnalytics]);
 
   return {
     report,
     productStats,
     webAnalytics,
+    webError,
     loading,
     error,
     generateFinanceReport,

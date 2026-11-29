@@ -4,13 +4,14 @@
  * Overview, Orders, Customers, Stock, Finance
  */
 
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { Menu, X, Trash2 } from 'lucide-react';
 import { useAdminStore } from '../../context/store';
 import { supabase } from '../../lib/supabase';
 import { useAdminService, useOrders, useCustomers, useProducts, useAnalytics, usePagination, useWaitlist } from './useAdmin';
 import { exporters, whatsapp } from './admin.utils';
+import { capacityOf, computeStats, customersForExport, ordersForExport, stockOf } from './admin.stats';
 import { useNavigate } from 'react-router-dom';
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
@@ -24,7 +25,7 @@ const STATUS_CLASS: Record<string, { bg: string; color: string; border: string }
   Confirmed: { bg: 'rgba(39,160,106,.1)', color: 'var(--green)', border: 'rgba(39,160,106,.2)' },
   Shipped: { bg: 'rgba(151,198,224,.15)', color: 'var(--bld)', border: 'rgba(151,198,224,.3)' },
   Delivered: { bg: 'rgba(192,127,69,.1)', color: 'var(--cr)', border: 'var(--bd)' },
-  Cancelled: { bg: 'rgba(214,137,16,.1)', color: 'var(--amber)', border: 'rgba(214,137,16,.2)' },
+  Cancelled: { bg: 'rgba(192,57,43,.1)', color: 'var(--red)', border: 'rgba(192,57,43,.25)' },
 };
 
 const StatusBadge: React.FC<{ status: string }> = ({ status }) => {
@@ -191,17 +192,17 @@ const AdminPanel: React.FC = () => {
     }
   };
 
-  const { orders, updateOrderStatus, deleteOrder } = useOrders(service);
-  const { customers, deleteCustomer } = useCustomers(service);
-  const { products, updateStock } = useProducts(service);
-  const { report, webAnalytics, generateFinanceReport, getSalesByProduct } = useAnalytics(service);
-  const { waitlist, deleteWaitlistEntry } = useWaitlist(service);
+  const { orders, loaded: ordersLoaded, error: ordersError, loadOrders, updateOrderStatus, deleteOrder } = useOrders(service);
+  const { customers, loaded: customersLoaded, error: customersError, loadCustomers, deleteCustomer } = useCustomers(service);
+  const { products, loaded: productsLoaded, error: productsError, loadProducts, updateStock } = useProducts(service);
+  const { webAnalytics, webError, fetchWebAnalytics } = useAnalytics(service);
+  const { waitlist, loaded: waitlistLoaded, error: waitlistError, loadWaitlist, deleteWaitlistEntry } = useWaitlist(service);
 
   const [selectedOrders, setSelectedOrders] = useState<Set<number>>(new Set());
   const [selectedCustomers, setSelectedCustomers] = useState<Set<number>>(new Set());
   const [selectedWaitlist, setSelectedWaitlist] = useState<Set<number>>(new Set());
   const [isDeleting, setIsDeleting] = useState(false);
-  const [editingStock, setEditingStock] = useState<{ productId: number; sizes: Record<string, number> } | null>(null);
+  const [editingStock, setEditingStock] = useState<{ productId: number; sizes: Record<string, number>; original: Record<string, number> } | null>(null);
   const [confirmConfig, setConfirmConfig] = useState<{ message: string; onConfirm: () => void } | null>(null);
 
   const handleBulkDeleteWaitlist = async () => {
@@ -223,7 +224,7 @@ const AdminPanel: React.FC = () => {
   const handleBulkDeleteOrders = async () => {
     if (selectedOrders.size === 0) return;
     setConfirmConfig({
-      message: `Are you sure you want to delete ${selectedOrders.size} order${selectedOrders.size > 1 ? 's' : ''}?`,
+      message: `Are you sure you want to delete ${selectedOrders.size} order line${selectedOrders.size > 1 ? 's' : ''}? The pieces are not put back in stock.`,
       onConfirm: async () => {
         setConfirmConfig(null);
         setIsDeleting(true);
@@ -232,8 +233,6 @@ const AdminPanel: React.FC = () => {
         }
         setSelectedOrders(new Set());
         setIsDeleting(false);
-        generateFinanceReport();
-        getSalesByProduct();
       }
     });
   };
@@ -241,7 +240,7 @@ const AdminPanel: React.FC = () => {
   const handleBulkDeleteCustomers = async () => {
     if (selectedCustomers.size === 0) return;
     setConfirmConfig({
-      message: `Are you sure you want to delete ${selectedCustomers.size} customer${selectedCustomers.size > 1 ? 's' : ''}?`,
+      message: `Delete ${selectedCustomers.size} customer${selectedCustomers.size > 1 ? 's' : ''}? ALL their orders are deleted too, so revenue will go down.`,
       onConfirm: async () => {
         setConfirmConfig(null);
         setIsDeleting(true);
@@ -249,148 +248,49 @@ const AdminPanel: React.FC = () => {
           await deleteCustomer(id);
         }
         setSelectedCustomers(new Set());
+        await loadOrders();
         setIsDeleting(false);
       }
     });
   };
 
   // Early return moved down to comply with Rules of Hooks
-  // ===== Derived data (matches the original's client-side calculations) =====
-  const total = report?.totalRevenue ?? 0;
-  const avg = orders.length ? Math.round(total / orders.length) : 0;
-  const stockRemaining = products.reduce((sum, p: any) => {
-    const sizeStock = p.size_stock || {};
-    return sum + (Object.values(sizeStock).reduce((s: number, q: any) => s + (Number(q) || 0), 0) as number);
-  }, 0);
+  // ===== Every number below comes from admin.stats.ts =====
+  const stats = useMemo(() => computeStats(orders, customers, products), [orders, customers, products]);
+  const { customersWithStats, restock: restockPriority, unitsBySize, salesBySource, daysSinceLaunch } = stats;
+  const unitsByColor = stats.topProducts;
 
-  const totalPiecesSold = orders
-    .filter((o: any) => o.status !== 'Cancelled')
-    .reduce((sum, o: any) => sum + (o.quantity || 1), 0);
-  
-  const originalStock = stockRemaining + totalPiecesSold;
+  // "—" means not loaded (unknown); 0 really means zero.
+  const num = (value: number, ready: boolean) => (ready ? value.toLocaleString() : '—');
+  const webNum = (value: number | undefined) => (value === undefined ? '—' : value.toLocaleString());
+  const webEmpty = (part: string) =>
+    webError || webAnalytics?.errors?.[part] || (webAnalytics ? 'No data in the last 30 days.' : 'Loading…');
 
-  const validOrders = orders.filter((o: any) => ['Confirmed', 'Shipped', 'Delivered'].includes(o.status));
+  const problems = [
+    ordersError && `Orders: ${ordersError}`,
+    customersError && `Customers: ${customersError}`,
+    productsError && `Stock: ${productsError}`,
+    waitlistError && `Early access: ${waitlistError}`,
+  ].filter(Boolean) as string[];
 
-  const topProducts = (() => {
-    const counts: Record<string, number> = {};
-    validOrders.forEach((o: any) => {
-      const name = o.products?.name || 'Unknown';
-      counts[name] = (counts[name] || 0) + 1;
-    });
-    return Object.entries(counts).sort((a, b) => b[1] - a[1]);
-  })();
+  // Orders keep coming while the panel is open, so reload on demand and
+  // whenever the admin comes back to this tab (at most every 30 seconds).
+  const lastLoad = useRef(Date.now());
+  const [updatedAt, setUpdatedAt] = useState(() => new Date());
+  const refreshAll = useCallback(async () => {
+    lastLoad.current = Date.now();
+    await Promise.all([loadOrders(), loadCustomers(), loadProducts(), loadWaitlist(), fetchWebAnalytics()]);
+    setUpdatedAt(new Date());
+  }, [loadOrders, loadCustomers, loadProducts, loadWaitlist, fetchWebAnalytics]);
 
-  const customersWithStats = customers.map((c: any) => {
-    const custOrders = orders.filter((o: any) => o.customer_id === c.id);
-    const totalSpent = custOrders.reduce((s: number, o: any) => s + (o.total_price || 0), 0);
-    const lastOrder = custOrders.length
-      ? new Date(
-          custOrders.reduce((latest: string, o: any) => (o.created_at > latest ? o.created_at : latest), custOrders[0].created_at)
-        ).toLocaleDateString('en-GB')
-      : null;
-    return { ...c, orderCount: custOrders.length, totalSpent, lastOrder };
-  });
-
-  const today = new Date().toDateString();
-  const todayRevenue = validOrders
-    .filter((o: any) => new Date(o.created_at).toDateString() === today)
-    .reduce((s: number, o: any) => s + (o.total_price || 0), 0);
-
-  const stockValue = products.reduce((sum: number, p: any) => {
-    const stock = Object.values(p.size_stock || {}).reduce((s: number, q: any) => s + (Number(q) || 0), 0) as number;
-    return sum + stock * (p.price || 0);
-  }, 0);
-
-  const revenueByProduct = (() => {
-    const revs: Record<string, { count: number; rev: number }> = {};
-    validOrders.forEach((o: any) => {
-      const name = o.products?.name || 'Unknown';
-      if (!revs[name]) revs[name] = { count: 0, rev: 0 };
-      revs[name].count += 1;
-      revs[name].rev += o.total_price || 0;
-    });
-    return Object.entries(revs).sort((a, b) => b[1].rev - a[1].rev);
-  })();
-
-  // ===== Sales Insights: parse "2x M (Baby Blue)" style labels to get
-  // real units sold per size and per color, not just order counts =====
-  const parseOrderLine = (o: any) => {
-    const match = /^(\d+)x\s+(\S+)/.exec(o.size || '');
-    return {
-      qty: match ? parseInt(match[1], 10) : 1,
-      size: match ? match[2] : (o.size || 'Unknown'),
+  useEffect(() => {
+    if (!isAdmin) return;
+    const onFocus = () => {
+      if (Date.now() - lastLoad.current > 30000) refreshAll();
     };
-  };
-
-  const unitsBySize = (() => {
-    const bySize: Record<string, number> = {};
-    validOrders.forEach((o: any) => {
-      const { qty, size } = parseOrderLine(o);
-      bySize[size] = (bySize[size] || 0) + qty;
-    });
-    return Object.entries(bySize).sort((a, b) => b[1] - a[1]);
-  })();
-
-  const unitsByColor = (() => {
-    const byColor: Record<string, number> = {};
-    validOrders.forEach((o: any) => {
-      const { qty } = parseOrderLine(o);
-      const name = o.products?.name || 'Unknown';
-      byColor[name] = (byColor[name] || 0) + qty;
-    });
-    return Object.entries(byColor).sort((a, b) => b[1] - a[1]);
-  })();
-
-  // Restock priority: real sales velocity (units/day since first order)
-  // vs current stock per product+size, so restocking is based on actual
-  // demand rather than a guess.
-  const earliestOrderDate = validOrders.length
-    ? Math.min(...validOrders.map((o: any) => new Date(o.created_at).getTime()))
-    : Date.now();
-  const daysSinceLaunch = Math.max(1, (Date.now() - earliestOrderDate) / (1000 * 60 * 60 * 24));
-
-  const restockPriority = (() => {
-    const soldByProductSize: Record<string, number> = {};
-    validOrders.forEach((o: any) => {
-      const { qty, size } = parseOrderLine(o);
-      const key = `${o.product_id}|${size}`;
-      soldByProductSize[key] = (soldByProductSize[key] || 0) + qty;
-    });
-
-    const rows: { product: string; size: string; sold: number; velocity: number; currentStock: number; daysLeft: number | null }[] = [];
-    products.forEach((p: any) => {
-      Object.entries(p.size_stock || {}).forEach(([size, stock]) => {
-        const key = `${p.id}|${size}`;
-        const sold = soldByProductSize[key] || 0;
-        const velocity = sold / daysSinceLaunch;
-        const currentStock = Number(stock) || 0;
-        const daysLeft = velocity > 0 ? Math.round(currentStock / velocity) : null;
-        rows.push({ product: p.name, size, sold, velocity, currentStock, daysLeft });
-      });
-    });
-
-    return rows.sort((a, b) => {
-      if (a.daysLeft === null) return 1;
-      if (b.daysLeft === null) return -1;
-      return a.daysLeft - b.daysLeft;
-    });
-  })();
-
-  // Which campaigns/sources actually drove sales, using the attribution
-  // data captured at checkout (UTM params, ad click IDs).
-  const salesBySource = (() => {
-    const bySource: Record<string, { orders: number; revenue: number }> = {};
-    validOrders.forEach((o: any) => {
-      const attr = o.attribution || {};
-      const source = attr.utm_source || (attr.fbclid ? 'Facebook/Instagram (unlabeled ad)' : attr.ttclid ? 'TikTok (unlabeled ad)' : attr.gclid ? 'Google (unlabeled ad)' : 'Direct / Unknown');
-      const campaign = attr.utm_campaign ? ` — ${attr.utm_campaign}` : '';
-      const key = `${source}${campaign}`;
-      if (!bySource[key]) bySource[key] = { orders: 0, revenue: 0 };
-      bySource[key].orders += 1;
-      bySource[key].revenue += o.total_price || 0;
-    });
-    return Object.entries(bySource).sort((a, b) => b[1].revenue - a[1].revenue);
-  })();
+    window.addEventListener('focus', onFocus);
+    return () => window.removeEventListener('focus', onFocus);
+  }, [isAdmin, refreshAll]);
 
   const overviewOrdersPagination = usePagination(orders, 10);
   const ordersPagination = usePagination(orders, 50);
@@ -617,47 +517,59 @@ const AdminPanel: React.FC = () => {
 
       {/* Body */}
       <main className="adm-panel-body">
+        {problems.length > 0 && (
+          <div role="alert" style={{ background: 'rgba(192,57,43,.08)', border: '1px solid rgba(192,57,43,.35)', color: 'var(--red)', padding: '12px 16px', marginBottom: '20px', fontSize: '12px', lineHeight: 1.6 }}>
+            <strong>Some data may be missing or out of date.</strong>
+            {problems.map((text) => <div key={text}>{text}</div>)}
+          </div>
+        )}
+        <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: '8px' }}>
+          <button style={styles.exportBtn} onClick={refreshAll}>Refresh data</button>
+        </div>
         {/* ===== OVERVIEW ===== */}
         {activeTab === 'overview' && (
           <div>
             <div style={styles.pageTitle}>Dashboard</div>
             <div style={styles.pageSub}>
-              Collection 01 — {orders.length} orders as of {new Date().toLocaleDateString('en-GB')}
+              Collection 01 — {num(stats.allOrders, ordersLoaded)} orders, updated {updatedAt.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}
             </div>
 
             <div className="adm-kpi-grid">
               <div style={styles.kpi}>
-                <div style={styles.kpiLbl}>Total Revenue</div>
+                <div style={styles.kpiLbl}>Revenue (confirmed &amp; later)</div>
                 <div style={styles.kpiVal}>
-                  {total.toLocaleString()}
+                  {num(stats.totalRevenue, ordersLoaded)}
                   <em style={styles.kpiEm}> EGP</em>
                 </div>
               </div>
               <div style={styles.kpi}>
                 <div style={styles.kpiLbl}>Total Orders</div>
-                <div style={styles.kpiVal}>{orders.length}</div>
+                <div style={styles.kpiVal}>
+                  {num(stats.allOrders, ordersLoaded)}
+                  <em style={styles.kpiEm}> {num(stats.pendingOrders, ordersLoaded)} pending</em>
+                </div>
               </div>
               <div style={styles.kpi}>
                 <div style={styles.kpiLbl}>Pieces Remaining</div>
                 <div style={styles.kpiVal}>
-                  {stockRemaining}
-                  <em style={styles.kpiEm}>/{originalStock}</em>
+                  {num(stats.stockRemaining, productsLoaded)}
+                  <em style={styles.kpiEm}>/{num(stats.stockCapacity, productsLoaded)} since last restock</em>
                 </div>
               </div>
               <div style={styles.kpi}>
                 <div style={styles.kpiLbl}>Avg. Order Value</div>
                 <div style={styles.kpiVal}>
-                  {avg.toLocaleString()}
+                  {num(stats.avgOrderValue, ordersLoaded)}
                   <em style={styles.kpiEm}> EGP</em>
                 </div>
               </div>
               <div style={styles.kpi}>
-                <div style={styles.kpiLbl}>Total Visitors</div>
-                <div style={styles.kpiVal}>{webAnalytics?.count?.visitors || 0}</div>
+                <div style={styles.kpiLbl}>Visitors (30 days)</div>
+                <div style={styles.kpiVal}>{webNum(webAnalytics?.count?.visitors)}</div>
               </div>
               <div style={styles.kpi}>
-                <div style={styles.kpiLbl}>Total Page Views</div>
-                <div style={styles.kpiVal}>{webAnalytics?.count?.pageviews || 0}</div>
+                <div style={styles.kpiLbl}>Page Views (30 days)</div>
+                <div style={styles.kpiVal}>{webNum(webAnalytics?.count?.pageviews)}</div>
               </div>
             </div>
 
@@ -696,7 +608,7 @@ const AdminPanel: React.FC = () => {
                     </thead>
                     <tbody>
                       {overviewOrdersPagination.items.length === 0 ? (
-                        <tr><td colSpan={9} style={styles.emptyCell}>No orders yet.</td></tr>
+                        <tr><td colSpan={10} style={styles.emptyCell}>{ordersLoaded ? 'No orders yet.' : ordersError ? 'Could not load, see the message above.' : 'Loading…'}</td></tr>
                       ) : (
                         overviewOrdersPagination.items.map((o: any) => (
                           <tr key={o.id}>
@@ -714,7 +626,7 @@ const AdminPanel: React.FC = () => {
                             <td data-label="Product" style={styles.td}>{o.products?.name || '—'}</td>
                             <td data-label="Size" style={styles.td}>{o.size}</td>
                             <td data-label="Gov." style={styles.td}>{o.governorate}</td>
-                            <td data-label="Total" style={styles.tdPrice}>{(o.total_price || 0).toLocaleString()} EGP</td>
+                            <td data-label="Total" style={styles.tdPrice}>{stats.value(o).toLocaleString()} EGP</td>
                             <td data-label="Status" style={styles.td}><StatusBadge status={o.status} /></td>
                             <td data-label="Date" style={styles.tdMuted}>
                               {new Date(o.created_at).toLocaleDateString('en-GB')} <br/>
@@ -736,10 +648,10 @@ const AdminPanel: React.FC = () => {
                   <div style={styles.admCardTtl}>Top Products</div>
                 </div>
                 <div style={{ padding: '20px' }}>
-                  {topProducts.length === 0 ? (
+                  {stats.topProducts.length === 0 ? (
                     <div style={{ color: 'var(--mu)', fontSize: '11px' }}>No sales yet.</div>
                   ) : (
-                    topProducts.map(([name, count]) => (
+                    stats.topProducts.map(([name, count]) => (
                       <div key={name} style={styles.topProdRow}>
                         <span style={{ fontSize: '13px', color: 'var(--dk)' }}>{name}</span>
                         <span style={{ fontSize: '13px', color: 'var(--cr)' }}>{count} sold</span>
@@ -758,7 +670,7 @@ const AdminPanel: React.FC = () => {
             <div className="adm-page-header">
               <div>
                 <div style={styles.pageTitle}>Orders</div>
-                <div style={styles.pageSub}>{orders.length} orders — Collection 01</div>
+                <div style={styles.pageSub}>{num(stats.allOrders, ordersLoaded)} orders, {num(orders.length, ordersLoaded)} lines (one line per product and size)</div>
               </div>
               <div style={{ display: 'flex', gap: '12px' }}>
                 {selectedOrders.size > 0 && (
@@ -767,7 +679,7 @@ const AdminPanel: React.FC = () => {
                     <span>Delete Selected ({selectedOrders.size})</span>
                   </button>
                 )}
-                <button style={styles.exportBtn} onClick={() => exporters.toCSV(orders, 'hazed_orders.csv')}>
+                <button style={styles.exportBtn} onClick={() => exporters.toCSV(ordersForExport(orders), 'hazed_orders.csv')}>
                   Export CSV
                 </button>
               </div>
@@ -798,7 +710,7 @@ const AdminPanel: React.FC = () => {
                   </thead>
                   <tbody>
                     {ordersPagination.items.length === 0 ? (
-                      <tr><td colSpan={12} style={styles.emptyCell}>No orders found.</td></tr>
+                      <tr><td colSpan={13} style={styles.emptyCell}>{ordersLoaded ? 'No orders found.' : ordersError ? 'Could not load, see the message above.' : 'Loading…'}</td></tr>
                     ) : (
                       ordersPagination.items.map((o: any) => (
                         <tr key={o.id}>
@@ -818,14 +730,12 @@ const AdminPanel: React.FC = () => {
                           <td data-label="Size" style={styles.td}>{o.size}</td>
                           <td data-label="Gov." style={styles.td}>{o.governorate}</td>
                           <td data-label="Address" style={{ ...styles.td, minWidth: '220px', whiteSpace: 'normal' }}>{o.address || '—'}</td>
-                          <td data-label="Total" style={styles.tdPrice}>{(o.total_price || 0).toLocaleString()} EGP</td>
+                          <td data-label="Total" style={styles.tdPrice}>{stats.value(o).toLocaleString()} EGP</td>
                           <td data-label="Status" style={styles.td}>
                             <CustomSelect
                               value={o.status}
                               onChange={async (val) => {
                                 await updateOrderStatus(o.id, val);
-                                generateFinanceReport();
-                                getSalesByProduct();
                               }}
                               options={['Pending', 'Confirmed', 'Shipped', 'Delivered', 'Cancelled']}
                             />
@@ -856,7 +766,7 @@ const AdminPanel: React.FC = () => {
             <div className="adm-page-header">
               <div>
                 <div style={styles.pageTitle}>Customers</div>
-                <div style={styles.pageSub}>{customers.length} customers — Collection 01</div>
+                <div style={styles.pageSub}>{num(customers.length, customersLoaded)} customers — Total Spent counts confirmed orders only</div>
               </div>
               <div style={{ display: 'flex', gap: '12px' }}>
                 {selectedCustomers.size > 0 && (
@@ -865,7 +775,7 @@ const AdminPanel: React.FC = () => {
                     <span>Delete Selected ({selectedCustomers.size})</span>
                   </button>
                 )}
-                <button style={styles.exportBtn} onClick={() => exporters.toCSV(customersWithStats, 'hazed_customers.csv')}>
+                <button style={styles.exportBtn} onClick={() => exporters.toCSV(customersForExport(customersWithStats), 'hazed_customers.csv')}>
                   Export CSV
                 </button>
               </div>
@@ -896,7 +806,7 @@ const AdminPanel: React.FC = () => {
                   </thead>
                   <tbody>
                     {customersPagination.items.length === 0 ? (
-                      <tr><td colSpan={8} style={styles.emptyCell}>No customers found.</td></tr>
+                      <tr><td colSpan={9} style={styles.emptyCell}>{customersLoaded ? 'No customers found.' : customersError ? 'Could not load, see the message above.' : 'Loading…'}</td></tr>
                     ) : (
                       customersPagination.items.map((c: any) => (
                         <tr key={c.id}>
@@ -933,12 +843,13 @@ const AdminPanel: React.FC = () => {
         {activeTab === 'stock' && (
           <div>
             <div style={styles.pageTitle}>Stock &amp; Inventory</div>
-            <div style={styles.pageSub}>Collection 01 — {stockRemaining} pieces remaining</div>
+            <div style={styles.pageSub}>Collection 01 — {num(stats.stockRemaining, productsLoaded)} pieces remaining</div>
 
             <div className="adm-stock-grid">
               {products.map((p: any) => {
-                const stock = Object.values(p.size_stock || {}).reduce((s: number, q: any) => s + (Number(q) || 0), 0) as number;
-                const pct = Math.min(Math.round((stock / 15) * 100), 100);
+                const stock = stockOf(p);
+                const capacity = capacityOf(p);
+                const pct = capacity > 0 ? Math.min(Math.round((stock / capacity) * 100), 100) : 0;
                 const low = stock <= 5;
                 return (
                   <div key={p.id} style={styles.stockItem}>
@@ -953,9 +864,11 @@ const AdminPanel: React.FC = () => {
                           <div key={size} style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
                             <span style={{ fontSize: '11px', color: 'var(--mu)', width: '30px' }}>{size}</span>
                             <input 
-                              type="number" 
-                              value={editingStock?.sizes[size] || 0}
-                              onChange={(e) => setEditingStock(prev => prev ? { ...prev, sizes: { ...prev.sizes, [size]: Number(e.target.value) } } : null)}
+                              type="number"
+                              min={0}
+                              step={1}
+                              value={editingStock?.sizes[size] ?? 0}
+                              onChange={(e) => setEditingStock(prev => prev ? { ...prev, sizes: { ...prev.sizes, [size]: Math.max(0, Math.floor(Number(e.target.value) || 0)) } } : null)}
                               style={{ width: '60px', padding: '4px 8px', border: '1px solid var(--bd)', background: 'var(--bg)', color: 'var(--dk)', fontSize: '12px', outline: 'none' }}
                             />
                           </div>
@@ -963,8 +876,14 @@ const AdminPanel: React.FC = () => {
                         <div style={{ display: 'flex', gap: '8px', marginTop: '4px' }}>
                           <button disabled={isDeleting} onClick={async () => {
                             setIsDeleting(true);
-                            const totalQty = Object.values(editingStock!.sizes).reduce((sum, q) => sum + q, 0);
-                            await updateStock(p.id, totalQty, editingStock!.sizes);
+                            // Save only the sizes that were changed, so a sale made meanwhile
+                            // in another size isn't undone.
+                            const { sizes, original } = editingStock!;
+                            const changed = Object.fromEntries(Object.entries(sizes).filter(([size, q]) => q !== original[size]));
+                            if (Object.keys(changed).length) {
+                              const totalQty = Object.entries({ ...p.size_stock, ...changed }).reduce((sum, [, q]) => sum + (Number(q) || 0), 0);
+                              await updateStock(p.id, totalQty, changed);
+                            }
                             setEditingStock(null);
                             setIsDeleting(false);
                           }} style={{ ...styles.exportBtn, color: 'var(--green)', borderColor: 'var(--green)' }}>Save</button>
@@ -992,7 +911,7 @@ const AdminPanel: React.FC = () => {
                             </span>
                           );
                         })}
-                        <button onClick={() => setEditingStock({ productId: p.id, sizes: { ...p.size_stock } })} style={{ ...styles.exportBtn, padding: '2px 8px', fontSize: '10px', marginLeft: 'auto' }}>Edit</button>
+                        <button onClick={() => setEditingStock({ productId: p.id, sizes: { ...p.size_stock }, original: { ...p.size_stock } })} style={{ ...styles.exportBtn, padding: '2px 8px', fontSize: '10px', marginLeft: 'auto' }}>Edit</button>
                       </div>
                     )}
                   </div>
@@ -1006,16 +925,17 @@ const AdminPanel: React.FC = () => {
         {activeTab === 'finance' && (
           <div>
             <div style={styles.pageTitle}>Financial Report</div>
-            <div style={styles.pageSub}>Collection 01 — Revenue breakdown</div>
+            <div style={styles.pageSub}>Product sales from Confirmed, Shipped and Delivered orders. Shipping fees and coupons are not included.</div>
 
             <div className="adm-fin-grid">
               {[
-                ['Total Revenue', `${total.toLocaleString()}`, 'EGP'],
-                ["Today's Revenue", `${todayRevenue.toLocaleString()}`, 'EGP'],
-                ['Orders', `${orders.length}`, ''],
-                ['Avg. Order Value', `${avg.toLocaleString()}`, 'EGP'],
-                ['Units Sold', `${orders.length}`, ''],
-                ['Stock Value Left', `${stockValue.toLocaleString()}`, 'EGP'],
+                ['Total Revenue', num(stats.totalRevenue, ordersLoaded), 'EGP'],
+                ["Today's Revenue", num(stats.todayRevenue, ordersLoaded), 'EGP'],
+                ['Confirmed Orders', num(stats.soldOrders, ordersLoaded), ''],
+                ['Avg. Order Value', num(stats.avgOrderValue, ordersLoaded), 'EGP'],
+                ['Units Sold', num(stats.unitsSold, ordersLoaded), ''],
+                ['Waiting for Confirmation', num(stats.pendingValue, ordersLoaded), 'EGP'],
+                ['Stock Value Left (at current price)', num(stats.stockValue, productsLoaded), 'EGP'],
               ].map(([lbl, val, suffix]) => (
                 <div key={lbl} style={styles.finItem}>
                   <div style={styles.finLbl}>{lbl}</div>
@@ -1032,10 +952,10 @@ const AdminPanel: React.FC = () => {
                 <div style={styles.admCardTtl}>Revenue by Product</div>
               </div>
               <div style={{ padding: '20px' }}>
-                {revenueByProduct.length === 0 ? (
+                {stats.byProduct.length === 0 ? (
                   <div style={{ color: 'var(--mu)', fontSize: '11px' }}>No sales yet.</div>
                 ) : (
-                  revenueByProduct.map(([name, d]) => (
+                  stats.byProduct.map(([name, d]) => (
                     <div key={name} style={styles.revRow}>
                       <span style={{ fontSize: '13px', color: 'var(--dk)', lineHeight: '1.4' }}>
                         {name.includes(' — ') ? (
@@ -1106,7 +1026,7 @@ const AdminPanel: React.FC = () => {
                   </thead>
                   <tbody>
                     {waitlistPagination.items.length === 0 ? (
-                      <tr><td colSpan={3} style={styles.emptyCell}>No early access subscribers yet.</td></tr>
+                      <tr><td colSpan={4} style={styles.emptyCell}>{waitlistLoaded ? 'No early access subscribers yet.' : waitlistError ? 'Could not load, see the message above.' : 'Loading…'}</td></tr>
                     ) : (
                       waitlistPagination.items.map((w: any) => (
                         <tr key={w.id}>
@@ -1142,18 +1062,19 @@ const AdminPanel: React.FC = () => {
             <div className="adm-page-header">
               <div>
                 <div style={styles.pageTitle}>Web Analytics</div>
+                <div style={styles.pageSub}>Last 30 days including today, from Vercel. Visits by you and your team are counted too.</div>
               </div>
             </div>
 
             {/* Top KPIs */}
             <div className="adm-kpi-grid" style={{ gridTemplateColumns: 'repeat(2, 1fr)', marginBottom: '24px' }}>
               <div style={styles.kpi}>
-                <div style={styles.kpiLbl}>Total Visitors</div>
-                <div style={styles.kpiVal}>{webAnalytics?.count?.visitors || 0}</div>
+                <div style={styles.kpiLbl}>Visitors (30 days)</div>
+                <div style={styles.kpiVal}>{webNum(webAnalytics?.count?.visitors)}</div>
               </div>
               <div style={styles.kpi}>
-                <div style={styles.kpiLbl}>Total Page Views</div>
-                <div style={styles.kpiVal}>{webAnalytics?.count?.pageviews || 0}</div>
+                <div style={styles.kpiLbl}>Page Views (30 days)</div>
+                <div style={styles.kpiVal}>{webNum(webAnalytics?.count?.pageviews)}</div>
               </div>
             </div>
 
@@ -1167,7 +1088,7 @@ const AdminPanel: React.FC = () => {
                 </div>
                 <div style={{ padding: '20px' }}>
                   {(!webAnalytics?.countries || webAnalytics.countries.length === 0) ? (
-                    <div style={{ color: 'var(--mu)', fontSize: '11px' }}>No data available.</div>
+                    <div style={{ color: 'var(--mu)', fontSize: '11px' }}>{webEmpty('country')}</div>
                   ) : (
                     webAnalytics.countries.map((c: any, i: number) => (
                       <div key={i} style={styles.topProdRow}>
@@ -1186,7 +1107,7 @@ const AdminPanel: React.FC = () => {
                 </div>
                 <div style={{ padding: '20px' }}>
                   {(!webAnalytics?.referrers || webAnalytics.referrers.length === 0) ? (
-                    <div style={{ color: 'var(--mu)', fontSize: '11px' }}>No data available.</div>
+                    <div style={{ color: 'var(--mu)', fontSize: '11px' }}>{webEmpty('referrerHostname')}</div>
                   ) : (
                     webAnalytics.referrers.map((r: any, i: number) => (
                       <div key={i} style={styles.topProdRow}>
@@ -1205,7 +1126,7 @@ const AdminPanel: React.FC = () => {
                 </div>
                 <div style={{ padding: '20px' }}>
                   {(!webAnalytics?.pages || webAnalytics.pages.length === 0) ? (
-                    <div style={{ color: 'var(--mu)', fontSize: '11px' }}>No data available.</div>
+                    <div style={{ color: 'var(--mu)', fontSize: '11px' }}>{webEmpty('requestPath')}</div>
                   ) : (
                     webAnalytics.pages.map((p: any, i: number) => (
                       <div key={i} style={styles.topProdRow}>
@@ -1224,7 +1145,7 @@ const AdminPanel: React.FC = () => {
                 </div>
                 <div style={{ padding: '20px' }}>
                   {(!webAnalytics?.devices || webAnalytics.devices.length === 0) ? (
-                    <div style={{ color: 'var(--mu)', fontSize: '11px' }}>No data available.</div>
+                    <div style={{ color: 'var(--mu)', fontSize: '11px' }}>{webEmpty('deviceType')}</div>
                   ) : (
                     webAnalytics.devices.map((d: any, i: number) => (
                       <div key={i} style={styles.topProdRow}>
@@ -1243,7 +1164,7 @@ const AdminPanel: React.FC = () => {
                 </div>
                 <div style={{ padding: '20px' }}>
                   {(!webAnalytics?.browsers || webAnalytics.browsers.length === 0) ? (
-                    <div style={{ color: 'var(--mu)', fontSize: '11px' }}>No data available.</div>
+                    <div style={{ color: 'var(--mu)', fontSize: '11px' }}>{webEmpty('browserName')}</div>
                   ) : (
                     webAnalytics.browsers.map((b: any, i: number) => (
                       <div key={i} style={styles.topProdRow}>
@@ -1262,7 +1183,7 @@ const AdminPanel: React.FC = () => {
                 </div>
                 <div style={{ padding: '20px' }}>
                   {(!webAnalytics?.os || webAnalytics.os.length === 0) ? (
-                    <div style={{ color: 'var(--mu)', fontSize: '11px' }}>No data available.</div>
+                    <div style={{ color: 'var(--mu)', fontSize: '11px' }}>{webEmpty('osName')}</div>
                   ) : (
                     webAnalytics.os.map((o: any, i: number) => (
                       <div key={i} style={styles.topProdRow}>
@@ -1281,7 +1202,7 @@ const AdminPanel: React.FC = () => {
                 </div>
                 <div style={{ padding: '20px' }}>
                   {(!webAnalytics?.events || webAnalytics.events.length === 0) ? (
-                    <div style={{ color: 'var(--mu)', fontSize: '11px' }}>No events tracked yet.</div>
+                    <div style={{ color: 'var(--mu)', fontSize: '11px' }}>{webEmpty('eventName')}</div>
                   ) : (
                     webAnalytics.events.map((e: any, i: number) => (
                       <div key={i} style={styles.topProdRow}>
@@ -1303,7 +1224,7 @@ const AdminPanel: React.FC = () => {
             <div className="adm-page-header">
               <div>
                 <div style={styles.pageTitle}>Sales Insights</div>
-                <div style={styles.pageSub}>Based on {validOrders.length} orders — what's actually selling</div>
+                <div style={styles.pageSub}>Based on {num(stats.soldOrders, ordersLoaded)} confirmed orders — what's actually selling</div>
               </div>
             </div>
 
@@ -1445,7 +1366,7 @@ const AdminPanel: React.FC = () => {
                             <td style={styles.td}>{r.sold}</td>
                             <td style={styles.td}>{r.currentStock}</td>
                             <td style={{ ...styles.td, color: urgent ? 'var(--red)' : 'var(--dk)', fontWeight: urgent ? 600 : 400 }}>
-                              {r.daysLeft === null ? '—' : `${r.daysLeft} days${urgent ? ' — restock soon' : ''}`}
+                              {r.currentStock === 0 ? 'Sold out' : r.daysLeft === null ? '—' : `${r.daysLeft} days${urgent ? ' — restock soon' : ''}`}
                             </td>
                           </tr>
                         );
