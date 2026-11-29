@@ -130,7 +130,8 @@ button,
     background: rgba(250, 246, 240, .98);
     border-top: 1px solid var(--bd);
     padding: 20px 40px;
-    z-index: 8000;
+    /* Below the nav (500) and cart drawer (800) so it never hides checkout or the mobile menu */
+    z-index: 490;
     display: flex;
     justify-content: space-between;
     align-items: center;
@@ -149,6 +150,10 @@ button,
     color: var(--mu);
     line-height: 1.8;
     max-width: 600px;
+}
+
+.cookie-short {
+    display: none;
 }
 
 .cookie-text a {
@@ -3638,8 +3643,32 @@ footer {
     }
 
     .cookie {
-        flex-direction: column;
-        padding: 20px 24px;
+        gap: 12px;
+        padding: 8px 16px calc(8px + env(safe-area-inset-bottom));
+    }
+
+    .cookie-long {
+        display: none;
+    }
+
+    .cookie-short {
+        display: inline;
+    }
+
+    .cookie-text {
+        font-size: 12px;
+        line-height: 1.4;
+    }
+
+    .cookie-btns {
+        gap: 8px;
+    }
+
+    .cookie-btns button {
+        min-height: 44px;
+        padding: 0 14px;
+        font-size: 11px;
+        letter-spacing: .1em;
     }
 
     .stock-grid {

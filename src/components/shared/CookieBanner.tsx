@@ -27,7 +27,9 @@ const CookieBanner: React.FC = () => {
   return (
     <div className={`cookie ${show ? 'show' : ''}`}>
       <div className="cookie-text">
-        We use cookies to enhance your experience. By continuing to visit this site you agree to our use of cookies.{' '}
+        {/* Short version on phones so the banner stays one row and never covers the Shop button */}
+        <span className="cookie-long">We use cookies to enhance your experience. By continuing to visit this site you agree to our use of cookies.</span>
+        <span className="cookie-short">We use cookies.</span>{' '}
         <Link to="/terms">Learn more</Link>.
       </div>
       <div className="cookie-btns">
