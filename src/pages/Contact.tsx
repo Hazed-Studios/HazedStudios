@@ -111,6 +111,10 @@ const Contact: React.FC = () => {
         form.reset();
       } else if (response.status === 413) {
         setStatus('Your attachments are too large. Please send smaller photos (max 4 MB) and try again.');
+      } else if (response.status === 415) {
+        setStatus('That file type is not supported. Please attach photos, videos, a PDF or a ZIP.');
+      } else if (response.status === 429) {
+        setStatus('Too many messages in a short time. Please wait a few minutes and try again.');
       } else {
         setStatus('Something went wrong. Please try again, or email us at hazed.co.hr@gmail.com.');
       }
@@ -148,6 +152,10 @@ const Contact: React.FC = () => {
               onSubmit={handleSubmit}
             >
               <input type="hidden" name="_subject" value={`New ${inquiryType.charAt(0).toUpperCase() + inquiryType.slice(1)} Request`} />
+              {/* Trap for spam bots: invisible to people, the API ignores messages that fill it */}
+              <div aria-hidden="true" style={{ position: 'absolute', left: '-9999px', width: '1px', height: '1px', overflow: 'hidden' }}>
+                <input type="text" name="website" tabIndex={-1} autoComplete="off" />
+              </div>
               <input type="hidden" name="_captcha" value="false" />
               <input type="hidden" name="_template" value="table" />
               <div className="fg">
@@ -304,6 +312,7 @@ const Contact: React.FC = () => {
                     id="file-upload"
                     type="file"
                     name="Attachment"
+                    accept="image/*,video/mp4,video/quicktime,.heic,.heif,.pdf,.zip"
                     onChange={handleFileChange}
                     style={{ display: 'none' }}
                     multiple

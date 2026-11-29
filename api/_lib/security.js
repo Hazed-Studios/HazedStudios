@@ -30,10 +30,9 @@ export function isEmail(value) {
 }
 
 /**
- * CORS for browsers calling the API from another domain (e.g. the Shopify
- * store). Allowed origins: ALLOWED_ORIGINS env (comma separated) + any
- * *.myshopify.com store. Returns true if the request was a preflight that
- * has already been answered.
+ * CORS for browsers calling the API from another domain. Only the sites listed
+ * in ALLOWED_ORIGINS (env, comma separated) are allowed. Returns true if the
+ * request was a preflight that has already been answered.
  */
 export function applyCors(req, res) {
   const origin = req.headers.origin;
@@ -42,7 +41,7 @@ export function applyCors(req, res) {
     .map((o) => o.trim())
     .filter(Boolean);
 
-  if (origin && (allowed.includes(origin) || /^https:\/\/[a-z0-9-]+\.myshopify\.com$/i.test(origin))) {
+  if (origin && allowed.includes(origin)) {
     res.setHeader('Access-Control-Allow-Origin', origin);
     res.setHeader('Vary', 'Origin');
     res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
@@ -54,6 +53,65 @@ export function applyCors(req, res) {
     return true;
   }
   return false;
+}
+
+/** Visitor IP. x-real-ip is set by Vercel itself, so a client can't fake it. */
+function clientIp(req) {
+  const real = req.headers['x-real-ip'];
+  const forwarded = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
+  return String(real || forwarded || req.socket?.remoteAddress || 'unknown');
+}
+
+const hits = new Map();
+
+/**
+ * Allows `max` requests per IP per `windowMs` for one route. Returns true (and
+ * answers 429) when the limit is passed.
+ *
+ * The counter lives in this function instance's memory, so it stops bursts from
+ * one visitor but is not a hard global limit. Keep limits generous: Egyptian
+ * mobile networks put many customers behind the same IP.
+ */
+export function rateLimited(req, res, route, max, windowMs) {
+  const now = Date.now();
+  if (hits.size > 5000) {
+    for (const [k, h] of hits) if (h.resetAt <= now) hits.delete(k);
+    if (hits.size > 5000) hits.clear();
+  }
+  const key = `${route}:${clientIp(req)}`;
+  let entry = hits.get(key);
+  if (!entry || entry.resetAt <= now) {
+    entry = { count: 0, resetAt: now + windowMs };
+    hits.set(key, entry);
+  }
+  entry.count += 1;
+  if (entry.count <= max) return false;
+  res.setHeader('Retry-After', String(Math.ceil((entry.resetAt - now) / 1000)));
+  res.status(429).json({ error: 'Too many requests, please try again later' });
+  return true;
+}
+
+const claims = new Map();
+const CLAIM_MS = 60 * 60 * 1000;
+
+/**
+ * Marks a job (e.g. "flottex:123") as taken so the same order can't create two
+ * shipments. Returns false if it was already taken. Call releaseJob() when the
+ * job fails so a retry is possible. Per function instance, like rateLimited().
+ */
+export function claimJob(key) {
+  const now = Date.now();
+  if (claims.size > 5000) {
+    for (const [k, at] of claims) if (now - at > CLAIM_MS) claims.delete(k);
+  }
+  const at = claims.get(key);
+  if (at && now - at < CLAIM_MS) return false;
+  claims.set(key, now);
+  return true;
+}
+
+export function releaseJob(key) {
+  claims.delete(key);
 }
 
 const digits = (v) => String(v ?? '').replace(/\D/g, '');

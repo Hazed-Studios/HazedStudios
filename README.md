@@ -20,7 +20,6 @@ npm run dev
 | `api/` | Vercel serverless functions: contact form, order email, Flottex shipping, admin analytics |
 | `api/_lib/` | Shared helpers for the API (not deployed as routes) |
 | `public/images/` | Original photos. `public/images/opt/` holds the web-optimised copies the site actually uses |
-| `server/` | Old local Express + MySQL server — **not used in production** |
 | `shopify-theme/` | Shopify (Dawn-based) version of the store. Run `python zip.py` to rebuild `hazed-studios-theme.zip` |
 
 ## Environment variables

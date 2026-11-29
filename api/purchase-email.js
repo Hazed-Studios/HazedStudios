@@ -1,10 +1,12 @@
 import nodemailer from 'nodemailer';
-import { cleanHeader, clip, escapeHtml, isEmail, verifyRecentOrder } from './_lib/security.js';
+import { claimJob, cleanHeader, clip, escapeHtml, isEmail, rateLimited, releaseJob, verifyRecentOrder } from './_lib/security.js';
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') {
     return res.status(405).json({ error: 'Method not allowed' });
   }
+
+  if (rateLimited(req, res, 'purchase-email', 40, 10 * 60 * 1000)) return;
 
   const body = req.body || {};
   const orderId = body.Order_ID;
@@ -27,6 +29,12 @@ export default async function handler(req, res) {
   const check = await verifyRecentOrder(orderId, phone);
   if (!check.ok) {
     return res.status(check.status).json({ error: check.error });
+  }
+
+  // One email per order, even if the request is repeated.
+  const job = Number(orderId) > 0 ? `email:${Number(orderId)}` : null;
+  if (job && !claimJob(job)) {
+    return res.status(200).json({ success: true, duplicate: true });
   }
 
   try {
@@ -84,6 +92,7 @@ export default async function handler(req, res) {
     await transporter.sendMail(mailOptions);
     return res.status(200).json({ success: true, message: 'Purchase email sent successfully.' });
   } catch (err) {
+    if (job) releaseJob(job);
     console.error('Purchase email error:', err);
     return res.status(500).json({ error: 'Failed to send purchase email.' });
   }

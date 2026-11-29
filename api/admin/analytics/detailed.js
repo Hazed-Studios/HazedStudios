@@ -1,7 +1,11 @@
+import { rateLimited } from '../../_lib/security.js';
+
 export default async function handler(req, res) {
   if (req.method !== 'POST') {
     return res.status(405).json({ error: 'Method Not Allowed' });
   }
+
+  if (rateLimited(req, res, 'admin-analytics', 60, 10 * 60 * 1000)) return;
 
   const authHeader = req.headers.authorization || '';
   const token = authHeader.replace(/^Bearer\s+/i, '');

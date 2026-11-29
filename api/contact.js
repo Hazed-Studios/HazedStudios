@@ -1,6 +1,6 @@
 import multer from 'multer';
 import nodemailer from 'nodemailer';
-import { applyCors, cleanHeader, clip, escapeHtml, isEmail } from './_lib/security.js';
+import { applyCors, cleanHeader, clip, escapeHtml, isEmail, rateLimited } from './_lib/security.js';
 
 // Vercel itself rejects request bodies over ~4.5 MB, so cap the file just below that.
 const MAX_FILE_BYTES = 4 * 1024 * 1024;
@@ -16,6 +16,9 @@ export const config = {
   },
 };
 
+// Photos, videos, PDFs, and the zip our own form makes from several photos.
+const ALLOWED_FILE = /\.(jpe?g|png|webp|gif|heic|heif|avif|mp4|mov|pdf|zip)$/i;
+
 const INQUIRY_TYPES = ['general', 'return', 'exchange'];
 
 export default async function handler(req, res) {
@@ -24,6 +27,8 @@ export default async function handler(req, res) {
   if (req.method !== 'POST') {
     return res.status(405).json({ error: 'Method not allowed' });
   }
+
+  if (rateLimited(req, res, 'contact', 8, 10 * 60 * 1000)) return;
 
   try {
     await new Promise((resolve, reject) => {
@@ -47,6 +52,15 @@ export default async function handler(req, res) {
   const inquiryType = INQUIRY_TYPES.includes(body.InquiryType) ? body.InquiryType : 'general';
   const orderId = clip(body.OrderID, 20).replace(/\D/g, '');
   const file = req.file;
+
+  // Hidden field people never see. Bots fill it: pretend it worked, send nothing.
+  if (clip(body.website, 100)) {
+    return res.status(200).json({ success: true, message: 'Message sent successfully.' });
+  }
+
+  if (file && !ALLOWED_FILE.test(file.originalname || '')) {
+    return res.status(415).json({ error: 'Only photos, videos, PDF or ZIP files are allowed.' });
+  }
 
   if (!name || !email || !message) {
     return res.status(400).json({ error: 'Missing required fields' });

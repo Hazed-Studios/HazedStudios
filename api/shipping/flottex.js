@@ -1,9 +1,11 @@
-import { clip, verifyRecentOrder } from '../_lib/security.js';
+import { claimJob, clip, rateLimited, releaseJob, verifyRecentOrder } from '../_lib/security.js';
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') {
     return res.status(405).json({ error: 'Method Not Allowed' });
   }
+
+  if (rateLimited(req, res, 'flottex', 40, 10 * 60 * 1000)) return;
 
   const body = req.body || {};
   const customerName = clip(body.customerName, 100);
@@ -32,6 +34,16 @@ export default async function handler(req, res) {
     return res.status(check.status).json({ error: check.error });
   }
 
+  // One (paid) shipment per order, even if the request is repeated.
+  const job = Number(orderId) > 0 ? `flottex:${Number(orderId)}` : null;
+  if (job && !claimJob(job)) {
+    return res.status(200).json({ success: true, duplicate: true });
+  }
+  const fail = (status, error) => {
+    if (job) releaseJob(job);
+    return res.status(status).json({ error });
+  };
+
   // If the customer pays with InstaPay, the shipping company should collect 0 EGP (Prepaid)
   const isPrepaid = paymentMethod === 'InstaPay';
   const finalCodAmount = isPrepaid ? 0 : price;
@@ -41,7 +53,7 @@ export default async function handler(req, res) {
     // Check for flottex credentials in env
     if (!process.env.FLOTTEX_USERNAME || !process.env.FLOTTEX_PASSWORD) {
       console.error('Flottex API credentials missing from environment variables');
-      return res.status(500).json({ error: 'Flottex API credentials missing from environment variables' });
+      return fail(500, 'Shipping is not configured');
     }
 
     const flottexApiUrl = 'https://flottex.lg.accuratess.com:8443/graphql';
@@ -71,7 +83,7 @@ export default async function handler(req, res) {
     const loginData = await loginRes.json();
     if (loginData.errors || !loginData.data?.login?.token) {
       console.error('Flottex authentication failed:', loginData.errors || loginData);
-      return res.status(401).json({ error: 'Flottex authentication failed' });
+      return fail(502, 'Flottex authentication failed');
     }
 
     const token = loginData.data.login.token;
@@ -154,13 +166,15 @@ export default async function handler(req, res) {
 
     if (shipmentData.errors) {
       console.error('Flottex create shipment error:', JSON.stringify(shipmentData.errors, null, 2));
-      return res.status(500).json({ error: 'Failed to create Flottex shipment' });
+      return fail(500, 'Failed to create Flottex shipment');
     }
 
     return res.status(200).json({ success: true, shipment: shipmentData.data.saveShipment });
 
   } catch (err) {
-    console.error('Flottex API error:', err);
+    // Outcome unknown (Flottex may have saved it before the connection dropped),
+    // so the claim is kept: better one missing shipment than two paid ones.
+    console.error(`Flottex API error for order ${Number(orderId) || '?'} - check Flottex manually:`, err);
     return res.status(500).json({ error: 'Internal server error while calling Flottex' });
   }
 }
