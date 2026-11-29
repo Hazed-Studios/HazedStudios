@@ -815,10 +815,6 @@ const ProductDetails: React.FC<ShopProps> = ({ onOpenCart }) => {
                 </div>
               </div>
 
-              <div className="sp-model-info">
-                <div><strong>The Model:</strong> 179 cm | 70 kg | Wearing size M</div>
-              </div>
-
               <div className="sp-details">
                 <ul>
                   {thePolo.details.map((d, i) => <li key={i}>{d}</li>)}
