@@ -64,12 +64,13 @@ export default async function handler(req, res) {
     const mailOptions = {
       from: { name: cleanHeader(customerName) || 'Website Order', address: 'hazed.co.hr@gmail.com' },
       to: 'hazed.co.hr@gmail.com',
-      subject: cleanHeader(`New Purchase Order #${orderId || 'New'} from ${customerName}`, 150),
+      subject: cleanHeader(`${paymentMethod === 'InstaPay' ? '[CHECK INSTAPAY] ' : ''}New Purchase Order #${orderId || 'New'} from ${customerName}`, 150),
       html: `
         <div style="font-family: 'Montserrat', sans-serif; max-width: 600px; margin: 0 auto; padding: 24px; border: 1px solid rgba(192, 127, 69, 0.2); border-radius: 8px; background-color: #faf6f0; color: #1a1208;">
           <h2 style="font-family: 'Cormorant Garamond', serif; font-size: 28px; font-weight: 300; margin-top: 0; margin-bottom: 24px; color: #1a1208; border-bottom: 1px solid rgba(192, 127, 69, 0.2); padding-bottom: 12px;">
             New Purchase Order #${e(orderId || '')}
           </h2>
+          ${paymentMethod === 'InstaPay' ? `<div style="background-color: #fdecea; border-left: 4px solid #c0392b; padding: 14px 16px; border-radius: 4px; margin-bottom: 20px; font-size: 14px; line-height: 1.6;"><strong>InstaPay: no shipment was created.</strong><br/>Check that ${e(total)} arrived, then create the shipment in Flottex yourself (nothing to collect).</div>` : ''}
           <div style="background-color: #f2ebe0; padding: 16px; border-radius: 4px; margin-bottom: 20px;">
             <p style="margin: 4px 0; font-size: 14px;"><strong style="${label}">Customer Name:</strong> ${e(customerName)}</p>
             <p style="margin: 4px 0; font-size: 14px;"><strong style="${label}">Email:</strong> ${e(customerEmail || '-')}</p>

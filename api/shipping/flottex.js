@@ -35,6 +35,13 @@ export default async function handler(req, res) {
     return res.status(check.status).json({ error: check.error });
   }
 
+  // InstaPay is paid by transfer, and the website can't see whether the money
+  // arrived. So no shipment is made here: the store creates it in Flottex by hand
+  // after checking the transfer (the order email says so).
+  if (paymentMethod === 'InstaPay') {
+    return res.status(200).json({ success: true, awaitingPayment: true });
+  }
+
   // The amount the courier collects comes from the saved order, never from the
   // browser (otherwise anyone could place an order and have 1 EGP collected).
   let amount = price;
@@ -60,11 +67,6 @@ export default async function handler(req, res) {
     if (job) releaseJob(job);
     return res.status(status).json({ error });
   };
-
-  // If the customer pays with InstaPay, the shipping company should collect 0 EGP (Prepaid)
-  const isPrepaid = paymentMethod === 'InstaPay';
-  const finalCodAmount = isPrepaid ? 0 : amount;
-  const flottexPaymentTypeCode = isPrepaid ? "CASH" : "COLC";
 
   try {
     // Check for flottex credentials in env
@@ -155,14 +157,14 @@ export default async function handler(req, res) {
         recipientZoneId: mappedZone.zone,
         recipientSubzoneId: mappedZone.subzone,
         description: products,
-        price: finalCodAmount, // 0 if InstaPay, full price if COD
+        price: amount, // cash the courier collects
         refNumber: `ORDER-${orderId}`,
         serviceId: 1, // Default service ID (e.g. Next Day Delivery)
         weight: 1.0,
         piecesCount: 1,
         typeCode: "FDP",
         priceTypeCode: "INCLD",
-        paymentTypeCode: flottexPaymentTypeCode,
+        paymentTypeCode: "COLC",
         openableCode: "N"
       }
     };
