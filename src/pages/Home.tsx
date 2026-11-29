@@ -45,7 +45,7 @@ const Home: React.FC<HomeProps> = () => {
         <div className="hx-scrim" aria-hidden="true" />
         <div className="hx-copy">
           <span className="hx-kicker">Collection 01 · Premium Linen</span>
-          <h1 className="hx-title">The Linen Edit</h1>
+          <h1 className="hx-title">Timeless Linen</h1>
           <p className="hx-sub">Breathable linen shirts, designed in Cairo.</p>
           <div className="hx-actions">
             <button className="hx-btn" onClick={() => navigate('/shop')}>

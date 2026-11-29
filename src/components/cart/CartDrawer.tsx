@@ -86,7 +86,6 @@ const CartDrawer: React.FC<CartDrawerProps> = ({ isOpen, onClose }) => {
                   alignItems: 'center',
                   gap: '8px'
                 }}>
-                  <span style={{ fontSize: '15px' }}>⚡</span>
                   <div>
                     Add <strong>1 more piece</strong> to get <strong>Buy 2 for 1,200 EGP</strong> (Save 1,200 EGP instead of 1,400)!
                   </div>
