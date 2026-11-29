@@ -19,10 +19,10 @@ const FALLBACK_PRODUCTS: Product[] = [
     serial: 'DROP-01-POLO',
     visual: `${import.meta.env.BASE_URL}images/baby blue.webp`,
     gallery: [
-      `${import.meta.env.BASE_URL}images/opt/1B.webp`,
-      `${import.meta.env.BASE_URL}images/opt/2B.webp`,
-      `${import.meta.env.BASE_URL}images/opt/3B.webp`,
-      `${import.meta.env.BASE_URL}images/opt/4B.webp`,
+      `${import.meta.env.BASE_URL}images/opt/1B-v2.webp`,
+      `${import.meta.env.BASE_URL}images/opt/2B-v2.webp`,
+      `${import.meta.env.BASE_URL}images/opt/3B-v2.webp`,
+      `${import.meta.env.BASE_URL}images/opt/4B-v2.webp`,
     ],
   },
 ];
@@ -119,8 +119,8 @@ async function fetchProducts(): Promise<{ products: Product[]; error: string | n
         gallery = ['images/opt/1N-v2.webp', 'images/opt/2N-v2.webp', 'images/opt/3N-v2.webp', 'images/opt/4N-v2.webp'];
         visual = 'images/natural linen.webp';
       } else if (row.name.includes('Baby Blue')) {
-        // Front, Side, Back, Side
-        gallery = ['images/opt/1B.webp', 'images/opt/2B.webp', 'images/opt/3B.webp', 'images/opt/4B.webp'];
+        // Front, Side, Back, Styled front
+        gallery = ['images/opt/1B-v2.webp', 'images/opt/2B-v2.webp', 'images/opt/3B-v2.webp', 'images/opt/4B-v2.webp'];
         visual = 'images/baby blue.webp';
       }
 

@@ -8,9 +8,9 @@ const base = import.meta.env.BASE_URL;
 const LOOKS = [
   { src: `${base}images/opt/hero.webp`, alt: 'Natural Linen and Baby Blue linen shirts' },
   { src: `${base}images/opt/1N-v2.webp`, alt: 'Natural Linen shirt — front' },
-  { src: `${base}images/opt/1B.webp`, alt: 'Baby Blue linen shirt — front' },
+  { src: `${base}images/opt/1B-v2.webp`, alt: 'Baby Blue linen shirt — front' },
   { src: `${base}images/opt/3N-v2.webp`, alt: 'Natural Linen shirt — back' },
-  { src: `${base}images/opt/2B.webp`, alt: 'Baby Blue linen shirt — side' },
+  { src: `${base}images/opt/2B-v2.webp`, alt: 'Baby Blue linen shirt — side' },
   { src: `${base}images/opt/4N-v2.webp`, alt: 'Natural Linen shirt — styled with bag' },
 ];
 
