@@ -1,5 +1,7 @@
 // Server copy of the checkout pricing rules. Keep in step with
 // src/utils/cartUtils.ts (bundle) and src/pages/Checkout.tsx (coupon, shipping).
+// The bundle only applies to shirts priced at BUNDLE_PIECE_PRICE.
+const BUNDLE_PIECE_PRICE = 700;
 
 const COUPONS = { HS10: 0.1 };
 
@@ -20,7 +22,7 @@ export function orderTotal(lines, governorate, coupon) {
   let other = 0;
   for (const { name, price, qty } of lines) {
     const n = String(name ?? '').toLowerCase();
-    if (n.includes('linen') || n.includes('polo')) polos += qty;
+    if ((n.includes('linen') || n.includes('polo')) && Number(price) === BUNDLE_PIECE_PRICE) polos += qty;
     else other += Number(price) * qty;
   }
   const rate = COUPONS[String(coupon ?? '').trim().toUpperCase()] || 0;

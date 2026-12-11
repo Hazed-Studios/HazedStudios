@@ -3,6 +3,7 @@ import type { Product } from '../../types';
 import { useCartStore, useNotificationStore } from '../../context/store';
 import { useNavigate } from 'react-router-dom';
 import { trackMeta } from '../../lib/pixel';
+import { isBundleItem } from '../../utils/cartUtils';
 
 interface ProductCardProps {
   product: Product;
@@ -182,9 +183,11 @@ const ProductCard: React.FC<ProductCardProps> = ({ product, onClick }) => {
             )}
             <span style={{ whiteSpace: 'nowrap', color: 'var(--cr)', fontWeight: 600, fontSize: '15px' }}>{product.price.toLocaleString()} EGP</span>
           </div>
-          <div style={{ fontSize: '10.5px', color: 'var(--cr)', letterSpacing: '0.04em', background: 'rgba(192, 127, 69, 0.08)', padding: '2px 6px', borderRadius: '4px', fontWeight: 600 }}>
-            Bundle: 2 for 1,200 | 3 for 1,650
-          </div>
+          {isBundleItem(product) && (
+            <div style={{ fontSize: '10.5px', color: 'var(--cr)', letterSpacing: '0.04em', background: 'rgba(192, 127, 69, 0.08)', padding: '2px 6px', borderRadius: '4px', fontWeight: 600 }}>
+              Bundle: 2 for 1,200 | 3 for 1,650
+            </div>
+          )}
         </div>
       </div>
     </div>
