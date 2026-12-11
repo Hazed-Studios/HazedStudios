@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { ArrowRight } from 'lucide-react';
 import { useProducts } from '../hooks/useProducts';
 import ProductCard from '../components/product/ProductCard';
+import { bundlesActive } from '../utils/cartUtils';
 
 interface HomeProps {
   onOpenCart: () => void;
@@ -97,7 +98,8 @@ const Home: React.FC<HomeProps> = () => {
         </div>
       </section>
 
-      {/* Bundle offer */}
+      {/* Bundle offer (only while the shirts are at the bundle price) */}
+      {bundlesActive(products) && (
       <section className="hs-offer">
         <span className="hs-kicker">Bundle &amp; Save</span>
         <div className="hs-offer-tiers">
@@ -110,6 +112,7 @@ const Home: React.FC<HomeProps> = () => {
           <ArrowRight size={16} strokeWidth={1.5} className="hx-btn-arrow" />
         </button>
       </section>
+      )}
     </div>
   );
 };
