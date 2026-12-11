@@ -4,7 +4,7 @@ import { useCartStore, useNotificationStore } from '../context/store';
 import { useNavigate, useParams } from 'react-router-dom';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { track } from '@vercel/analytics/react';
-import { bundlesActive, piecesTotal } from '../utils/cartUtils';
+import { getPoloBundlePrice } from '../utils/cartUtils';
 import { trackMeta } from '../lib/pixel';
 
 interface ShopProps {
@@ -35,10 +35,7 @@ const ProductDetails: React.FC<ShopProps> = ({ onOpenCart }) => {
 
   // Bundle & Save state
   type BundleTier = 1 | 2 | 3;
-  const [chosenTier, setBundleTier] = useState<BundleTier>(2); // Default to Buy 2 (Most Popular!)
-  // No bundle offer while the shirts aren't at the bundle price: single pieces only.
-  const bundlesOn = bundlesActive(products);
-  const bundleTier: BundleTier = bundlesOn ? chosenTier : 1;
+  const [bundleTier, setBundleTier] = useState<BundleTier>(2); // Default to Buy 2 (Most Popular!)
 
   interface PieceConfig {
     color: string;
@@ -98,7 +95,7 @@ const ProductDetails: React.FC<ShopProps> = ({ onOpenCart }) => {
       content_ids: [...new Set(ids)],
       content_type: 'product',
       num_items: pieces,
-      value: piecesTotal(thePolo?.price || 0, pieces),
+      value: getPoloBundlePrice(pieces),
       currency: 'EGP',
     });
   };
@@ -267,17 +264,15 @@ const ProductDetails: React.FC<ShopProps> = ({ onOpenCart }) => {
   const getButtonPrice = () => {
     // More than one piece automatically gets the bundle price in the cart,
     // so show that same price on the button.
-    if (bundleTier === 1) return piecesTotal(thePolo?.price || 0, quantity).toLocaleString();
+    if (bundleTier === 1) return getPoloBundlePrice(quantity).toLocaleString();
     if (bundleTier === 2) return '1,200';
     return '1,650';
   };
 
   const getSavingsText = () => {
     if (bundleTier === 1) {
-      const total = piecesTotal(thePolo?.price || 0, quantity);
-      const original = (thePolo?.oldPrice || thePolo?.price || 0) * quantity;
-      if (original <= total) return '';
-      return `Save ${(original - total).toLocaleString()} EGP vs original ${original.toLocaleString()} EGP`;
+      const saved = 1200 * quantity - getPoloBundlePrice(quantity);
+      return `Save ${saved.toLocaleString()} EGP vs original ${(1200 * quantity).toLocaleString()} EGP`;
     }
     if (bundleTier === 2) return 'Save 1,200 EGP instead of 1,400 (was 2,400 EGP)';
     return 'Save 1,950 EGP instead of 2,100 (was 3,600 EGP)';
@@ -407,8 +402,7 @@ const ProductDetails: React.FC<ShopProps> = ({ onOpenCart }) => {
                 {thePolo.story}
               </div>
 
-              {/* BUNDLE & SAVE SECTION (hidden while the shirts aren't at the bundle price) */}
-              {bundlesOn && (
+              {/* BUNDLE & SAVE SECTION */}
               <div style={{ marginTop: '24px', marginBottom: '18px' }}>
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '12px' }}>
                   <div style={{ fontSize: '11px', fontWeight: 700, letterSpacing: '.15em', textTransform: 'uppercase', color: 'var(--cr)' }}>
@@ -596,7 +590,6 @@ const ProductDetails: React.FC<ShopProps> = ({ onOpenCart }) => {
                   </div>
                 </div>
               </div>
-              )}
 
               {/* PIECE CUSTOMIZATION SECTION */}
               {bundleTier === 1 ? (

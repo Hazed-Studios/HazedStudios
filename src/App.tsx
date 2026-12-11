@@ -11,8 +11,6 @@ import SplashScreen from './components/shared/SplashScreen';
 import { useAdminStore } from './context/store';
 import ErrorBoundary from './components/shared/ErrorBoundary';
 import { captureAttribution } from './lib/attribution';
-import { useProducts } from './hooks/useProducts';
-import { useCartStore } from './context/store';
 
 // Lazy loaded components (code-splitting)
 const AdminLogin = lazy(() => import('./components/admin/AdminLogin'));
@@ -42,12 +40,6 @@ const App: React.FC = () => {
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const { isAdmin } = useAdminStore();
-
-  const { products } = useProducts();
-  const syncPrices = useCartStore((s) => s.syncPrices);
-  useEffect(() => {
-    if (products.length) syncPrices(products);
-  }, [products, syncPrices]);
 
   useEffect(() => {
     captureAttribution();

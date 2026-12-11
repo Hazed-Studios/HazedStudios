@@ -10,7 +10,6 @@ interface CartState {
   removeFromCart: (index: number) => void;
   updateQuantity: (index: number, qty: number) => void;
   clearCart: () => void;
-  syncPrices: (products: { dbId: number; price: number; oldPrice?: number }[]) => void;
 
 }
 
@@ -70,20 +69,6 @@ export const useCartStore = create<CartState>()(
           return { cart: newCart };
         }),
       clearCart: () => set({ cart: [] }),
-      // A cart kept in the browser holds the price from when it was filled.
-      // Update it to the current price so the cart, the checkout and the
-      // order the database saves all agree.
-      syncPrices: (products) =>
-        set((state) => {
-          let changed = false;
-          const cart = state.cart.map((item) => {
-            const p = products.find((x) => x.dbId === item.id);
-            if (!p || p.price <= 0 || (p.price === item.price && p.oldPrice === item.oldPrice)) return item;
-            changed = true;
-            return { ...item, price: p.price, oldPrice: p.oldPrice };
-          });
-          return changed ? { cart } : state;
-        }),
 
     }),
     {
